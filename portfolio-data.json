@@ -7,7 +7,7 @@
       "type": "ETF",
       "deductionDay": 25,
       "monthlyAmount": 40000,
-      "currentPrice": 30.19,
+      "currentPrice": 30.4,
       "annualYield": 7.9,
       "dividendTracking": true,
       "entries": [
@@ -162,7 +162,7 @@
       "ticker": "006208",
       "name": "富邦台50",
       "type": "ETF",
-      "currentPrice": 222.35,
+      "currentPrice": 225.05,
       "annualYield": 3.23,
       "dividendTracking": true,
       "transactions": [
@@ -302,15 +302,15 @@
       "trailStop": 2.5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 215.9,
-        "zoneHigh": 218.95,
+        "zoneLow": 220.3,
+        "zoneHigh": 223.2,
         "volThreshold": 2400,
         "stopLossMode": "manual",
         "stopLossManual": 213,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 215.9,
-        "manualZoneHigh": 218.95,
+        "manualZoneLow": 220.3,
+        "manualZoneHigh": 223.2,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -319,7 +319,7 @@
           "counter": 0,
           "sequenceTimeframe": "daily",
           "trackingBaselinePeriod": "2026-08-17",
-          "lastCountedPeriod": "2026-11-26",
+          "lastCountedPeriod": "2026-12-01",
           "latestSnapshot": null,
           "snapshots": [
             {
@@ -525,22 +525,34 @@
               "closingPrice": 208.75,
               "result": "ABOVE_SUGGESTED_ZONE",
               "counterAfter": 2
+            },
+            {
+              "tradingDate": "2026-12-01",
+              "aggressiveLow": 220.3,
+              "aggressiveHigh": 227.85,
+              "conservativeLow": 215.7,
+              "conservativeHigh": 223.2,
+              "suggestedZoneLow": 220.3,
+              "suggestedZoneHigh": 223.2,
+              "closingPrice": 220.3,
+              "result": "INSIDE_SUGGESTED_ZONE",
+              "counterAfter": 0
             }
           ],
           "manualDraft": {
-            "low": null,
-            "high": null,
+            "low": 220.3,
+            "high": 223.2,
             "edited": false,
             "editedAt": null,
-            "suggestedForDate": "2026-12-01",
+            "suggestedForDate": "2026-12-02",
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 215.9,
-            "high": 218.95
+            "low": 220.3,
+            "high": 223.2
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-01T00:23:08.185Z",
+          "manualAppliedAt": "2026-12-02T01:03:00.088Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -551,7 +563,7 @@
       "ticker": "2330",
       "name": "TSMC",
       "type": "Stock",
-      "currentPrice": 2310,
+      "currentPrice": 2340,
       "annualYield": 1.5,
       "dividendTracking": true,
       "trailStop": 5,
@@ -645,7 +657,7 @@
       "ticker": "00981A",
       "name": "主動統一台股增長",
       "type": "ETF",
-      "currentPrice": 23.72,
+      "currentPrice": 24.16,
       "annualYield": 4,
       "dividendTracking": true,
       "trailStop": 3,
@@ -747,7 +759,7 @@
       "ticker": "00935",
       "name": "野村台灣新科技50",
       "type": "ETF",
-      "currentPrice": 49.34,
+      "currentPrice": 50.45,
       "annualYield": 6.24,
       "dividendTracking": true,
       "trailStop": 3,
@@ -815,5 +827,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-01T02:17:42.391Z"
+  "lastUpdated": "2026-12-02T01:03:31.524Z"
 }
