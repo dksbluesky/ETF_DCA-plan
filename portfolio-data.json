@@ -302,15 +302,15 @@
       "trailStop": 2.5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 220.3,
-        "zoneHigh": 223.2,
+        "zoneLow": 216,
+        "zoneHigh": 218,
         "volThreshold": 2400,
         "stopLossMode": "manual",
-        "stopLossManual": 217,
+        "stopLossManual": 213,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 220.3,
-        "manualZoneHigh": 223.2,
+        "manualZoneLow": 216,
+        "manualZoneHigh": 218,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -548,11 +548,11 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 220.3,
-            "high": 223.2
+            "low": 216,
+            "high": 218
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-02T01:03:00.088Z",
+          "manualAppliedAt": "2026-12-02T05:00:49.244Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -563,7 +563,7 @@
       "ticker": "2330",
       "name": "TSMC",
       "type": "Stock",
-      "currentPrice": 2295,
+      "currentPrice": 2290,
       "annualYield": 1.5,
       "dividendTracking": true,
       "trailStop": 5,
@@ -827,5 +827,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-02T04:56:26.569Z"
+  "lastUpdated": "2026-12-02T05:01:01.269Z"
 }
