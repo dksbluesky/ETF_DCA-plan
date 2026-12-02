@@ -7,7 +7,7 @@
       "type": "ETF",
       "deductionDay": 25,
       "monthlyAmount": 40000,
-      "currentPrice": 30.4,
+      "currentPrice": 29.62,
       "annualYield": 7.9,
       "dividendTracking": true,
       "entries": [
@@ -162,7 +162,7 @@
       "ticker": "006208",
       "name": "富邦台50",
       "type": "ETF",
-      "currentPrice": 225.05,
+      "currentPrice": 218.35,
       "annualYield": 3.23,
       "dividendTracking": true,
       "transactions": [
@@ -306,7 +306,7 @@
         "zoneHigh": 223.2,
         "volThreshold": 2400,
         "stopLossMode": "manual",
-        "stopLossManual": 213,
+        "stopLossManual": 217,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
         "manualZoneLow": 220.3,
@@ -540,8 +540,8 @@
             }
           ],
           "manualDraft": {
-            "low": 220.3,
-            "high": 223.2,
+            "low": null,
+            "high": null,
             "edited": false,
             "editedAt": null,
             "suggestedForDate": "2026-12-02",
@@ -563,7 +563,7 @@
       "ticker": "2330",
       "name": "TSMC",
       "type": "Stock",
-      "currentPrice": 2340,
+      "currentPrice": 2295,
       "annualYield": 1.5,
       "dividendTracking": true,
       "trailStop": 5,
@@ -657,7 +657,7 @@
       "ticker": "00981A",
       "name": "主動統一台股增長",
       "type": "ETF",
-      "currentPrice": 24.16,
+      "currentPrice": 22.76,
       "annualYield": 4,
       "dividendTracking": true,
       "trailStop": 3,
@@ -759,7 +759,7 @@
       "ticker": "00935",
       "name": "野村台灣新科技50",
       "type": "ETF",
-      "currentPrice": 50.45,
+      "currentPrice": 47.7,
       "annualYield": 6.24,
       "dividendTracking": true,
       "trailStop": 3,
@@ -827,5 +827,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-02T01:03:31.524Z"
+  "lastUpdated": "2026-12-02T04:56:26.569Z"
 }
