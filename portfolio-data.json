@@ -7,7 +7,7 @@
       "type": "ETF",
       "deductionDay": 25,
       "monthlyAmount": 40000,
-      "currentPrice": 28.32,
+      "currentPrice": 28.54,
       "annualYield": 7.9,
       "dividendTracking": true,
       "entries": [
@@ -162,7 +162,7 @@
       "ticker": "006208",
       "name": "富邦台50",
       "type": "ETF",
-      "currentPrice": 208.45,
+      "currentPrice": 210.05,
       "annualYield": 3.23,
       "dividendTracking": true,
       "transactions": [
@@ -302,15 +302,15 @@
       "trailStop": 2.5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 206,
-        "zoneHigh": 210,
+        "zoneLow": 204,
+        "zoneHigh": 209.5,
         "volThreshold": 2400,
         "stopLossMode": "manual",
-        "stopLossManual": 205,
+        "stopLossManual": 200,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 206,
-        "manualZoneHigh": 210,
+        "manualZoneLow": 204,
+        "manualZoneHigh": 209.5,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -548,11 +548,11 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 206,
-            "high": 210
+            "low": 204,
+            "high": 209.5
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-07T01:36:51.507Z",
+          "manualAppliedAt": "2026-12-07T03:19:42.401Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -563,7 +563,7 @@
       "ticker": "2330",
       "name": "TSMC",
       "type": "Stock",
-      "currentPrice": 2190,
+      "currentPrice": 2195,
       "annualYield": 1.5,
       "dividendTracking": true,
       "trailStop": 5,
@@ -657,7 +657,7 @@
       "ticker": "00981A",
       "name": "主動統一台股增長",
       "type": "ETF",
-      "currentPrice": 21.52,
+      "currentPrice": 21.75,
       "annualYield": 4,
       "dividendTracking": true,
       "trailStop": 3,
@@ -759,7 +759,7 @@
       "ticker": "00935",
       "name": "野村台灣新科技50",
       "type": "ETF",
-      "currentPrice": 45.34,
+      "currentPrice": 46,
       "annualYield": 6.24,
       "dividendTracking": true,
       "trailStop": 3,
@@ -827,5 +827,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-07T01:37:03.446Z"
+  "lastUpdated": "2026-12-07T03:20:34.012Z"
 }
