@@ -3962,16 +3962,22 @@ function drawCurrentCandle(el, q) {
 let _lwChart = null, _lwSeries = null, _chartTicker = null;
 let _biasEmaLen = 50, _chartDays = 90, _jayChartRequest = 0;
 
-function renderJayPoc(result) {
+function renderJayPoc(result, reference, candles) {
   const panel = document.getElementById('jay-poc-panel');
   const price = value => Number.isFinite(value) ? `NT$${value.toFixed(2)}` : '—';
   const band = (low, high) => Number.isFinite(low) && Number.isFinite(high) ? `${price(low)}–${price(high)}` : '—';
   const quality = result.weak ? 'POC 不明顯（低信心）' : result.pocLow == null ? '—' : '日 K 估算';
   const distance = Number.isFinite(result.pocDistance) ? `${result.pocDistance >= 0 ? '+' : ''}${(result.pocDistance * 100).toFixed(1)}%` : '—';
-  panel.textContent = `${result.state}｜日 K 估算｜${quality}｜資料截止 ${result.cutoff || '—'}（台北日期，排除當日）` +
+  const visibleLow = candles.length ? Math.min(...candles.map(c => c.low)) : null;
+  const visibleHigh = candles.length ? Math.max(...candles.map(c => c.high)) : null;
+  const outsideView = result.pocLow != null && (result.pocLow > visibleHigh || result.pocHigh < visibleLow);
+  panel.textContent = `Jay 訊號：${result.state}｜${result.reason}｜日 K 估算｜${quality}｜資料截止 ${result.cutoff || '—'}（台北日期，排除當日）\n` +
     `整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；` +
     `POC ${band(result.pocLow, result.pocHigh)}；POC 距現價 ${distance}；70% Value Area ${band(result.valueLow, result.valueHigh)}；` +
-    `失效價 ${price(result.invalidation)}；前高目標 ${price(result.target)}。${result.reason}`;
+    `失效價 ${price(result.invalidation)}；前高目標 ${price(result.target)}。` +
+    (outsideView ? ' Jay POC 價帶超出目前圖表價格範圍；請切換較長期間查看水平線。' : '') +
+    `\nRecent reference POC (not a Jay signal)／近期參考 POC（非 Jay 訊號）：` +
+    (reference ? `${reference.from}～${reference.to} 最近 10 個已完成交易日；POC ${band(reference.pocLow, reference.pocHigh)}；70% Value Area ${band(reference.valueLow, reference.valueHigh)}｜日 K 估算` : '資料不足');
   panel.style.whiteSpace = 'pre-line';
 }
 
@@ -4223,10 +4229,11 @@ async function loadCandleChart(ticker, days) {
     const completedBars = allCandles.filter(c => c.time < taipeiToday);
     const position = [...(S.data?.dca || []), ...(S.data?.direct || [])].find(p => p.ticker === ticker);
     const jayResult = JayPoc.analyze(completedBars, { securityType: position?.type });
-    renderJayPoc(jayResult);
+    const recentReference = JayPoc.recentReference(completedBars, { securityType: position?.type });
 
     // candles / volumes: only the requested display window
     const candles = allCandles.filter(c => c.time >= displayFrom);
+    renderJayPoc(jayResult, recentReference, candles);
     const volumes = candles.map(c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? '#e53e3e55' : '#38a16955' })); // TW: 紅漲綠跌
     if (!candles.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; return; }
 
@@ -4247,7 +4254,7 @@ async function loadCandleChart(ticker, days) {
       wickUpColor: '#e53e3e', wickDownColor: '#38a169'
     });
     _lwSeries.setData(candles);
-    if (jayResult.state !== 'WAIT' && jayResult.pocHigh != null) {
+    if (jayResult.pocHigh != null) {
       for (const [price, color, title] of [[jayResult.pocLow, '#d69e2e', 'POC 下緣'], [jayResult.pocHigh, '#d69e2e', 'POC 上緣']]) {
         _lwSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
       }

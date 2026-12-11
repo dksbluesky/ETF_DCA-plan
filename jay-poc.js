@@ -34,6 +34,15 @@
       valueLow: round(origin + left * width), valueHigh: round(origin + (right + 1) * width),
       weak: [bins[poc - 1], bins[poc + 1]].some(v => v !== undefined && v >= peak * .9), width: round(width) };
   }
+  function recentReference(input, options = {}) {
+    const bars = input.filter(b => /^\d{4}-\d\d-\d\d$/.test(b.time) &&
+      [b.open, b.high, b.low, b.close, b.volume].every(Number.isFinite)).slice(-10);
+    if (bars.length < 10) return null;
+    const type = options.securityType === 'ETF' ? 'ETF' : 'Stock';
+    const low = Math.min(...bars.map(b => b.low)), high = Math.max(...bars.map(b => b.high));
+    const result = profile(bars, low, high, type);
+    return result ? { from: bars[0].time, to: bars[9].time, ...result } : null;
+  }
   function analyze(input, options = {}) {
     const bars = input.filter(b => /^\d{4}-\d\d-\d\d$/.test(b.time) &&
       [b.open, b.high, b.low, b.close, b.volume].every(Number.isFinite)).slice(-60);
@@ -97,7 +106,7 @@
     if (closestFar && !hasNearbyCandidate) return closestFar;
     return { state: 'WAIT', reason: candidates.length ? '未成立：未在期限內完成有效掃低及回到區間' : '未成立：無符合條件的整理區', cutoff };
   }
-  const api = { analyze, profile, tick };
+  const api = { analyze, recentReference, profile, tick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.JayPoc = api;
 })(typeof window !== 'undefined' ? window : globalThis);

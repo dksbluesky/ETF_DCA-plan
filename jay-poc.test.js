@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { analyze, profile, tick } = require('./jay-poc.js');
+const { analyze, recentReference, profile, tick } = require('./jay-poc.js');
 
 const date = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 const bar = (i, low, high, close, volume = 100) => ({ time: date(i), open: close - .2, high, low, close, volume });
@@ -60,6 +60,21 @@ assert.equal(case006208.state, 'WAIT');
 assert.equal(case006208.reason, 'POC 距離現價過遠');
 assert.ok(case006208.pocLow > 250 && case006208.pocLow < 265);
 assert.ok(case006208.pocDistance > .10);
+
+const recentBars = Array.from({ length: 10 }, (_, n) => {
+  const i = n + 11;
+  return bar(i, n === 0 || n === 7 ? 180 : 204, n === 0 || n === 7 ? 230 : 209, 205.65);
+});
+const separateCase = shifted.concat(recentBars);
+const jayOnly = analyze(separateCase, { securityType: 'ETF' });
+const referenceOnly = recentReference(separateCase, { securityType: 'ETF' });
+assert.equal(jayOnly.state, 'WAIT');
+assert.equal(jayOnly.reason, 'POC 距離現價過遠');
+assert.equal(referenceOnly.from, date(11));
+assert.equal(referenceOnly.to, date(20));
+assert.ok(referenceOnly.pocLow <= 205.65 && referenceOnly.pocHigh >= 205.65);
+assert.ok(referenceOnly.valueLow <= referenceOnly.pocLow && referenceOnly.valueHigh >= referenceOnly.pocHigh);
+assert.equal(recentReference(separateCase.slice(0, 9), { securityType: 'ETF' }), null);
 
 const futureNeutral = [11, 12, 13, 14, 15].map(i => bar(i, 102, 103, 102.5, 10000));
 const withNeutralFuture = analyze(base.concat(futureNeutral), { securityType: 'ETF' });
