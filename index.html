@@ -19,6 +19,7 @@
 <script src="manual-zone-reassessment.js"></script>
 <script src="manual-zone-revision.js"></script>
 <script src="jay-poc.js"></script>
+<script src="jay-poc-display.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -179,7 +180,12 @@ tr:hover td{background:var(--bg)}
 /* Chart popup */
 .chart-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1100;align-items:center;justify-content:center;padding:16px}
 .chart-overlay.open{display:flex}
-.chart-modal{background:var(--surface);border-radius:14px;width:100%;max-width:800px;box-shadow:0 24px 80px rgba(0,0,0,.25);overflow:hidden}
+.chart-modal{background:var(--surface);border-radius:14px;width:100%;max-width:800px;max-height:calc(100vh - 32px);box-shadow:0 24px 80px rgba(0,0,0,.25);overflow-y:auto}
+.jay-poc-panel{padding:10px 18px;border-top:1px solid var(--border);display:grid;gap:5px;background:var(--surface2)}
+.jay-poc-conclusion{font-size:16px;font-weight:700;line-height:1.35}
+.jay-poc-conclusion.triggered{color:#2f855a}.jay-poc-conclusion.forming{color:#b7791f}.jay-poc-conclusion.wait{color:var(--muted)}
+.jay-poc-row{font-size:12px;line-height:1.45}.jay-poc-reference{font-size:12px;line-height:1.45;color:#2b6cb0;font-weight:600}
+.jay-poc-details{font-size:10.5px;color:var(--muted);line-height:1.5;border-top:1px solid var(--border);padding-top:5px}
 .chart-hd{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .chart-hd-title{font-size:16px;font-weight:700;flex:1;min-width:100px}
 .tf-btns{display:flex;gap:4px}
@@ -369,7 +375,7 @@ tr:hover td{background:var(--bg)}
       <span style="color:#f6ad55;font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
     <div class="chart-body"><div id="chart-container" style="height:340px"></div></div>
-    <div id="jay-poc-panel" style="padding:9px 18px;border-top:1px solid var(--border);font-size:11px;line-height:1.6" aria-live="polite">POC 分析載入中…</div>
+    <div id="jay-poc-panel" class="jay-poc-panel" aria-live="polite">POC 分析載入中…</div>
     <div style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
       <div style="font-size:10.5px;color:var(--muted);line-height:1.8">
         <div>🔴 <b>Bull bias</b> (close &gt; EMA20): track pullback legs (lower high + lower low) → <span style="color:#00bcd4">H1</span> on first recovery, <span style="color:#38a169">H2</span> on second</div>
@@ -3962,23 +3968,18 @@ function drawCurrentCandle(el, q) {
 let _lwChart = null, _lwSeries = null, _chartTicker = null;
 let _biasEmaLen = 50, _chartDays = 90, _jayChartRequest = 0;
 
-function renderJayPoc(result, reference, candles) {
+function renderJayPoc(result, reference, completedBars, candles) {
   const panel = document.getElementById('jay-poc-panel');
-  const price = value => Number.isFinite(value) ? `NT$${value.toFixed(2)}` : '—';
-  const band = (low, high) => Number.isFinite(low) && Number.isFinite(high) ? `${price(low)}–${price(high)}` : '—';
-  const quality = result.weak ? 'POC 不明顯（低信心）' : result.pocLow == null ? '—' : '日 K 估算';
-  const distance = Number.isFinite(result.pocDistance) ? `${result.pocDistance >= 0 ? '+' : ''}${(result.pocDistance * 100).toFixed(1)}%` : '—';
-  const visibleLow = candles.length ? Math.min(...candles.map(c => c.low)) : null;
-  const visibleHigh = candles.length ? Math.max(...candles.map(c => c.high)) : null;
-  const outsideView = result.pocLow != null && (result.pocLow > visibleHigh || result.pocHigh < visibleLow);
-  panel.textContent = `Jay 訊號：${result.state}｜${result.reason}｜日 K 估算｜${quality}｜資料截止 ${result.cutoff || '—'}（台北日期，排除當日）\n` +
-    `整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；` +
-    `POC ${band(result.pocLow, result.pocHigh)}；POC 距現價 ${distance}；70% Value Area ${band(result.valueLow, result.valueHigh)}；` +
-    `失效價 ${price(result.invalidation)}；前高目標 ${price(result.target)}。` +
-    (outsideView ? ' Jay POC 價帶超出目前圖表價格範圍；請切換較長期間查看水平線。' : '') +
-    `\nRecent reference POC (not a Jay signal)／近期參考 POC（非 Jay 訊號）：` +
-    (reference ? `${reference.from}～${reference.to} 最近 10 個已完成交易日；POC ${band(reference.pocLow, reference.pocHigh)}；70% Value Area ${band(reference.valueLow, reference.valueHigh)}｜日 K 估算` : '資料不足');
-  panel.style.whiteSpace = 'pre-line';
+  const view = JayPocDisplay.build(result, reference, completedBars, candles);
+  panel.replaceChildren();
+  for (const [content, className] of [[view.conclusion, `jay-poc-conclusion ${view.tone}`],
+    [view.priceLine, 'jay-poc-row'], [view.tradeLine, 'jay-poc-row'],
+    [view.referenceLine, 'jay-poc-reference'], [view.details, 'jay-poc-details']]) {
+    const row = document.createElement('div');
+    row.className = className;
+    row.textContent = content;
+    panel.appendChild(row);
+  }
 }
 
 function calcEMA(data, period) {
@@ -4233,7 +4234,7 @@ async function loadCandleChart(ticker, days) {
 
     // candles / volumes: only the requested display window
     const candles = allCandles.filter(c => c.time >= displayFrom);
-    renderJayPoc(jayResult, recentReference, candles);
+    renderJayPoc(jayResult, recentReference, completedBars, candles);
     const volumes = candles.map(c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? '#e53e3e55' : '#38a16955' })); // TW: 紅漲綠跌
     if (!candles.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; return; }
 
@@ -4261,6 +4262,12 @@ async function loadCandleChart(ticker, days) {
       const lineTitle = farWait ? '遠距 POC' : 'POC';
       for (const [price, edge] of [[jayResult.pocLow, '下緣'], [jayResult.pocHigh, '上緣']]) {
         _lwSeries.createPriceLine({ price, color: lineColor, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${lineTitle} ${edge}` });
+      }
+    }
+    if (recentReference) {
+      // Blue solid lines mark reference context only; Jay POC remains gold or muted grey dashed.
+      for (const [price, edge] of [[recentReference.pocLow, '下緣'], [recentReference.pocHigh, '上緣']]) {
+        _lwSeries.createPriceLine({ price, color: '#3182ce', lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `參考 POC ${edge}` });
       }
     }
 

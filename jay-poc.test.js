@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { analyze, recentReference, profile, tick } = require('./jay-poc.js');
+const { build: buildDisplay } = require('./jay-poc-display.js');
 
 const date = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 const bar = (i, low, high, close, volume = 100) => ({ time: date(i), open: close - .2, high, low, close, volume });
@@ -47,11 +48,19 @@ const baseResult = analyze(base, { securityType: 'ETF' });
 assert.equal(baseResult.state, 'TRIGGERED');
 assert.equal(baseResult.triggerDate, date(10));
 assert.ok(Math.abs(baseResult.pocDistance) < .05, 'nearby POC should be within 5% of latest close');
+const triggeredPanel = buildDisplay(baseResult, recentReference(base, { securityType: 'ETF' }), base, base);
+assert.match(triggeredPanel.priceLine, /Close 103\.50.*-3\.2%/);
+assert.match(triggeredPanel.tradeLine, /Entry \(trigger close\) 103\.50 \| Stop 100\.15 \| Target 105\.00 \| R:R 0\.45/);
+assert.match(triggeredPanel.referenceLine, /Recent reference POC \(not a Jay signal\): .*Value Area/);
 
 const far15 = analyze(base.concat(bar(11, 85, 87, 86)), { securityType: 'ETF' });
 assert.equal(far15.state, 'WAIT');
 assert.equal(far15.reason, 'POC 距離現價過遠');
 assert.ok(Math.abs(far15.pocDistance) > .15);
+const waitPanel = buildDisplay(far15, recentReference(base.concat(bar(11, 85, 87, 86)), { securityType: 'ETF' }), base.concat(bar(11, 85, 87, 86)), base);
+assert.match(waitPanel.priceLine, /Close 86\.00.*\(too far\)/);
+assert.equal(waitPanel.tradeLine, 'Entry — | Stop — | Target — | R:R —');
+assert.match(waitPanel.conclusion, /WAIT — do nothing.*POC 距離現價過遠/);
 
 const shifted = base.map(b => ({ ...b, open: b.open + 157.6, high: b.high + 157.6,
   low: b.low + 157.6, close: b.close + 157.6 }));
