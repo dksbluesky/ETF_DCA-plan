@@ -4255,8 +4255,12 @@ async function loadCandleChart(ticker, days) {
     });
     _lwSeries.setData(candles);
     if (jayResult.pocHigh != null) {
-      for (const [price, color, title] of [[jayResult.pocLow, '#d69e2e', 'POC 下緣'], [jayResult.pocHigh, '#d69e2e', 'POC 上緣']]) {
-        _lwSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
+      // Far WAIT POC is historical context (muted grey); SETUP/TRIGGERED POC is gold.
+      const farWait = jayResult.state === 'WAIT' && jayResult.reason === 'POC 距離現價過遠';
+      const lineColor = farWait ? '#a0aec0' : '#d69e2e';
+      const lineTitle = farWait ? '遠距 POC' : 'POC';
+      for (const [price, edge] of [[jayResult.pocLow, '下緣'], [jayResult.pocHigh, '上緣']]) {
+        _lwSeries.createPriceLine({ price, color: lineColor, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `${lineTitle} ${edge}` });
       }
     }
 

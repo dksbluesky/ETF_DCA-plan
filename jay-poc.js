@@ -65,7 +65,7 @@
     }
     candidates.sort((a, b) => b.end - a.end || b.start - a.start);
     const latestClose = bars.at(-1).close;
-    let hasNearbyCandidate = false, closestFar = null;
+    let closestFar = null;
     for (const c of candidates) {
       const pocDistance = latestClose < c.profile.pocLow ? (c.profile.pocLow - latestClose) / latestClose
         : latestClose > c.profile.pocHigh ? (c.profile.pocHigh - latestClose) / latestClose : 0;
@@ -77,7 +77,6 @@
         }
         continue;
       }
-      hasNearbyCandidate = true;
       const t = tick(c.low, type), threshold = Math.max(t, c.low * .003);
       const sweep = bars.findIndex((b, i) => i > c.end && i <= c.end + 10 && b.low <= c.low - threshold);
       if (sweep < 0) continue;
@@ -103,7 +102,7 @@
       info.reason = '已收盤站回 POC；等待由上方回測並出現多方反應';
       return info;
     }
-    if (closestFar && !hasNearbyCandidate) return closestFar;
+    if (closestFar) return closestFar;
     return { state: 'WAIT', reason: candidates.length ? '未成立：未在期限內完成有效掃低及回到區間' : '未成立：無符合條件的整理區', cutoff };
   }
   const api = { analyze, recentReference, profile, tick };

@@ -76,6 +76,16 @@ assert.ok(referenceOnly.pocLow <= 205.65 && referenceOnly.pocHigh >= 205.65);
 assert.ok(referenceOnly.valueLow <= referenceOnly.pocLow && referenceOnly.valueHigh >= referenceOnly.pocHigh);
 assert.equal(recentReference(separateCase.slice(0, 9), { securityType: 'ETF' }), null);
 
+// A recent nearby range without a sweep must not erase an older, distant Jay POC.
+const nearbyNoSweep = Array.from({ length: 9 }, (_, n) => bar(n + 11, 204, 209, 205.65));
+const nearbyPoc = profile(nearbyNoSweep.slice(0, 8), 204, 209, 'ETF');
+assert.ok(Math.abs(nearbyPoc.pocLow - 205.65) / 205.65 < .05);
+const nearbyFailsFarExists = analyze(shifted.concat(nearbyNoSweep), { securityType: 'ETF' });
+assert.equal(nearbyFailsFarExists.state, 'WAIT');
+assert.equal(nearbyFailsFarExists.reason, 'POC 距離現價過遠');
+assert.ok(nearbyFailsFarExists.pocLow > 250 && nearbyFailsFarExists.pocHigh > nearbyFailsFarExists.pocLow);
+assert.ok(Math.abs(nearbyFailsFarExists.pocDistance) > .15);
+
 const futureNeutral = [11, 12, 13, 14, 15].map(i => bar(i, 102, 103, 102.5, 10000));
 const withNeutralFuture = analyze(base.concat(futureNeutral), { securityType: 'ETF' });
 for (const key of ['state', 'triggerDate', 'rangeFrom', 'rangeTo', 'rangeLow', 'rangeHigh', 'pocLow', 'pocHigh', 'valueLow', 'valueHigh', 'invalidation', 'target', 'sweepDate', 'reclaimDate']) {
