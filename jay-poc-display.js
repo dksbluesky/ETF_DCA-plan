@@ -23,13 +23,13 @@
     const quality = result.weak ? 'POC 不明顯（低信心）' : result.pocLow == null ? '—' : '日 K 估算';
     return {
       tone,
-      conclusion: `Jay signal: ${action}${result.reason ? ` | ${result.reason}` : ''}`,
+      conclusion: `訊號：${action}${result.reason ? ` | ${result.reason}` : ''}`,
       priceLine: `Close ${number(close)} | POC ${band(result.pocLow, result.pocHigh)} | ${distance}`,
       tradeLine: `Entry${Number.isFinite(entry) ? ' (trigger close)' : ''} ${number(entry)} | Stop ${number(stop)} | Target ${number(target)} | R:R ${rr}`,
-      referenceLine: `Recent reference POC (not a Jay signal): ${reference ? band(reference.pocLow, reference.pocHigh) : '資料不足'} | Value Area ${reference ? band(reference.valueLow, reference.valueHigh) : '—'}`,
-      details: `Jay 整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；70% Value Area ${band(result.valueLow, result.valueHigh)}；資料截止 ${result.cutoff || '—'}（台北日期，排除當日）；${quality}。` +
+      referenceLine: `近期參考 POC（非訊號）：${reference ? band(reference.pocLow, reference.pocHigh) : '資料不足'} | Value Area ${reference ? band(reference.valueLow, reference.valueHigh) : '—'}`,
+      details: `整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；70% Value Area ${band(result.valueLow, result.valueHigh)}；資料截止 ${result.cutoff || '—'}（台北日期，排除當日）；${quality}。` +
         (reference ? `參考區間 ${reference.from}～${reference.to}（最近 10 個已完成交易日，日 K 估算）。` : '') +
-        (outsideView ? 'Jay POC 價帶超出目前圖表價格範圍；請切換較長期間查看水平線。' : '') +
+        (outsideView ? 'POC 價帶超出目前圖表價格範圍；請切換較長期間查看水平線。' : '') +
         (Number.isFinite(entry) ? 'R:R 以觸發當日收盤價作參考進場價，實際成交價可能不同。' : '')
     };
   }
