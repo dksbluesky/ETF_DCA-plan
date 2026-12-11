@@ -18,6 +18,7 @@
 <script src="market-context-zone.js"></script>
 <script src="manual-zone-reassessment.js"></script>
 <script src="manual-zone-revision.js"></script>
+<script src="jay-poc.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -368,6 +369,7 @@ tr:hover td{background:var(--bg)}
       <span style="color:#f6ad55;font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
     <div class="chart-body"><div id="chart-container" style="height:340px"></div></div>
+    <div id="jay-poc-panel" style="padding:9px 18px;border-top:1px solid var(--border);font-size:11px;line-height:1.6" aria-live="polite">POC 分析載入中…</div>
     <div style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
       <div style="font-size:10.5px;color:var(--muted);line-height:1.8">
         <div>🔴 <b>Bull bias</b> (close &gt; EMA20): track pullback legs (lower high + lower low) → <span style="color:#00bcd4">H1</span> on first recovery, <span style="color:#38a169">H2</span> on second</div>
@@ -3958,7 +3960,19 @@ function drawCurrentCandle(el, q) {
 
 // ── Candlestick Popup Chart ────────────────────────────────────────────────
 let _lwChart = null, _lwSeries = null, _chartTicker = null;
-let _biasEmaLen = 50, _chartDays = 90;
+let _biasEmaLen = 50, _chartDays = 90, _jayChartRequest = 0;
+
+function renderJayPoc(result) {
+  const panel = document.getElementById('jay-poc-panel');
+  const price = value => Number.isFinite(value) ? `NT$${value.toFixed(2)}` : '—';
+  const band = (low, high) => Number.isFinite(low) && Number.isFinite(high) ? `${price(low)}–${price(high)}` : '—';
+  const quality = result.weak ? 'POC 不明顯（低信心）' : result.pocLow == null ? '—' : '日 K 估算';
+  panel.textContent = `${result.state}｜日 K 估算｜${quality}｜資料截止 ${result.cutoff || '—'}（台北日期，排除當日）` +
+    `整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；` +
+    `POC ${band(result.pocLow, result.pocHigh)}；70% Value Area ${band(result.valueLow, result.valueHigh)}；` +
+    `失效價 ${price(result.invalidation)}；前高目標 ${price(result.target)}。${result.reason}`;
+  panel.style.whiteSpace = 'pre-line';
+}
 
 function calcEMA(data, period) {
   if (data.length < period) return [];
@@ -4088,6 +4102,7 @@ function openChartModal(ticker, name) {
   _chartDays = 30;
   document.getElementById('chart-hd-title').textContent = `${ticker}  ${name || ''}`;
   document.getElementById('chart-ohlcv').textContent = '滑鼠移至K線查看詳情 Hover for OHLCV details';
+  document.getElementById('jay-poc-panel').textContent = 'POC 分析載入中…';
   document.getElementById('chart-overlay').classList.add('open');
   // Reset TF buttons (1M/3M/6M/1Y) — default to 1M
   document.querySelectorAll('.tf-btn:not(.bias-btn)').forEach((b, i) => b.classList.toggle('active', i === 0));
@@ -4098,6 +4113,7 @@ function openChartModal(ticker, name) {
 }
 
 function closeChartModal() {
+  _jayChartRequest++;
   document.getElementById('chart-overlay').classList.remove('open');
   if (_lwChart) { _lwChart.remove(); _lwChart = null; _lwSeries = null; }
 }
@@ -4119,7 +4135,9 @@ function switchBias(len, btn) {
 }
 
 async function loadCandleChart(ticker, days) {
+  const requestId = ++_jayChartRequest;
   const container = document.getElementById('chart-container');
+  document.getElementById('jay-poc-panel').textContent = 'POC 分析載入中…';
   if (_lwChart) { _lwChart.remove(); _lwChart = null; _lwSeries = null; }
   container.style.position = 'relative';
   container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px">載入中 Loading…</div>';
@@ -4127,6 +4145,7 @@ async function loadCandleChart(ticker, days) {
   const fugleKey = getFugleKey();
   if (!fugleKey) {
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--red);font-size:13px">請先至 ⚙️ 設定輸入 Fugle API Key</div>';
+    document.getElementById('jay-poc-panel').textContent = '資料不足｜請先設定 Fugle API Key';
     return;
   }
   const to = new Date().toISOString().split('T')[0];
@@ -4166,7 +4185,8 @@ async function loadCandleChart(ticker, days) {
       console.log(`Fugle OK: ${ticker}, extra=${extra}, from=${fetchFrom}, bars=${raw.length}`);
       break;
     }
-    if (!raw || !raw.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; return; }
+    if (requestId !== _jayChartRequest) return;
+    if (!raw || !raw.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; document.getElementById('jay-poc-panel').textContent = '資料不足｜無已完成日 K'; return; }
 
     // allCandles: full fetch including warm-up period (for EMA + signal seeding)
     let allCandles = raw.map(c => ({
@@ -4197,6 +4217,13 @@ async function loadCandleChart(ticker, days) {
       }
     }
 
+    if (requestId !== _jayChartRequest) return;
+    const taipeiToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const completedBars = allCandles.filter(c => c.time < taipeiToday);
+    const position = [...(S.data?.dca || []), ...(S.data?.direct || [])].find(p => p.ticker === ticker);
+    const jayResult = JayPoc.analyze(completedBars, { securityType: position?.type });
+    renderJayPoc(jayResult);
+
     // candles / volumes: only the requested display window
     const candles = allCandles.filter(c => c.time >= displayFrom);
     const volumes = candles.map(c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? '#e53e3e55' : '#38a16955' })); // TW: 紅漲綠跌
@@ -4219,6 +4246,11 @@ async function loadCandleChart(ticker, days) {
       wickUpColor: '#e53e3e', wickDownColor: '#38a169'
     });
     _lwSeries.setData(candles);
+    if (jayResult.pocHigh != null) {
+      for (const [price, color, title] of [[jayResult.pocLow, '#d69e2e', 'POC 下緣'], [jayResult.pocHigh, '#d69e2e', 'POC 上緣']]) {
+        _lwSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
+      }
+    }
 
     const volSeries = _lwChart.addHistogramSeries({
       priceFormat: { type: 'volume' }, priceScaleId: 'vol',
@@ -4337,6 +4369,8 @@ async function loadCandleChart(ticker, days) {
     ro.observe(container);
 
   } catch(e) {
+    if (requestId !== _jayChartRequest) return;
+    document.getElementById('jay-poc-panel').textContent = '資料不足｜Fugle 資料載入失敗';
     const msg = e.message === '401'
       ? 'Fugle API Key 已失效，請至 ⚙️ 設定重新輸入 / API key expired — re-enter in ⚙️ Settings'
       : `載入失敗 ${e.message}`;
