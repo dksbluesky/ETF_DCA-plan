@@ -55,7 +55,20 @@
       candidates.push({ start, end, low, high, profile: p });
     }
     candidates.sort((a, b) => b.end - a.end || b.start - a.start);
+    const latestClose = bars.at(-1).close;
+    let hasNearbyCandidate = false, closestFar = null;
     for (const c of candidates) {
+      const pocDistance = latestClose < c.profile.pocLow ? (c.profile.pocLow - latestClose) / latestClose
+        : latestClose > c.profile.pocHigh ? (c.profile.pocHigh - latestClose) / latestClose : 0;
+      if (Math.abs(pocDistance) > .10) {
+        if (!closestFar || Math.abs(pocDistance) < Math.abs(closestFar.pocDistance)) {
+          closestFar = { state: 'WAIT', reason: 'POC 距離現價過遠', cutoff, pocDistance,
+            rangeFrom: bars[c.start].time, rangeTo: bars[c.end].time, rangeLow: round(c.low), rangeHigh: round(c.high),
+            ...c.profile, invalidation: null, target: null };
+        }
+        continue;
+      }
+      hasNearbyCandidate = true;
       const t = tick(c.low, type), threshold = Math.max(t, c.low * .003);
       const sweep = bars.findIndex((b, i) => i > c.end && i <= c.end + 10 && b.low <= c.low - threshold);
       if (sweep < 0) continue;
@@ -63,7 +76,7 @@
       if (returned < 0) continue;
       const info = { state: 'SETUP forming', reason: '', cutoff, rangeFrom: bars[c.start].time, rangeTo: bars[c.end].time,
         rangeLow: round(c.low), rangeHigh: round(c.high), ...c.profile, sweepDate: bars[sweep].time,
-        target: round(c.high), invalidation: null, weak: c.profile.weak };
+        target: round(c.high), invalidation: null, weak: c.profile.weak, pocDistance };
       const reclaimStart = sweep + returned;
       const reclaim = bars.findIndex((b, i) => i >= reclaimStart && i <= sweep + 10 && b.close > c.profile.pocHigh);
       if (reclaim < 0) { info.reason = '已掃低並回到區間；等待收盤站上 POC'; return info; }
@@ -81,6 +94,7 @@
       info.reason = '已收盤站回 POC；等待由上方回測並出現多方反應';
       return info;
     }
+    if (closestFar && !hasNearbyCandidate) return closestFar;
     return { state: 'WAIT', reason: candidates.length ? '未成立：未在期限內完成有效掃低及回到區間' : '未成立：無符合條件的整理區', cutoff };
   }
   const api = { analyze, profile, tick };

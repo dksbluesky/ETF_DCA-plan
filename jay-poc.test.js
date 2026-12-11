@@ -46,6 +46,20 @@ const base = range.concat([sweep, reclaim, retest]);
 const baseResult = analyze(base, { securityType: 'ETF' });
 assert.equal(baseResult.state, 'TRIGGERED');
 assert.equal(baseResult.triggerDate, date(10));
+assert.ok(Math.abs(baseResult.pocDistance) < .05, 'nearby POC should be within 5% of latest close');
+
+const far15 = analyze(base.concat(bar(11, 85, 87, 86)), { securityType: 'ETF' });
+assert.equal(far15.state, 'WAIT');
+assert.equal(far15.reason, 'POC 距離現價過遠');
+assert.ok(Math.abs(far15.pocDistance) > .15);
+
+const shifted = base.map(b => ({ ...b, open: b.open + 157.6, high: b.high + 157.6,
+  low: b.low + 157.6, close: b.close + 157.6 }));
+const case006208 = analyze(shifted.concat(bar(11, 205, 206, 205.65)), { securityType: 'ETF' });
+assert.equal(case006208.state, 'WAIT');
+assert.equal(case006208.reason, 'POC 距離現價過遠');
+assert.ok(case006208.pocLow > 250 && case006208.pocLow < 265);
+assert.ok(case006208.pocDistance > .10);
 
 const futureNeutral = [11, 12, 13, 14, 15].map(i => bar(i, 102, 103, 102.5, 10000));
 const withNeutralFuture = analyze(base.concat(futureNeutral), { securityType: 'ETF' });

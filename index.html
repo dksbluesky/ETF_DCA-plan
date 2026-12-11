@@ -3967,9 +3967,10 @@ function renderJayPoc(result) {
   const price = value => Number.isFinite(value) ? `NT$${value.toFixed(2)}` : '—';
   const band = (low, high) => Number.isFinite(low) && Number.isFinite(high) ? `${price(low)}–${price(high)}` : '—';
   const quality = result.weak ? 'POC 不明顯（低信心）' : result.pocLow == null ? '—' : '日 K 估算';
+  const distance = Number.isFinite(result.pocDistance) ? `${result.pocDistance >= 0 ? '+' : ''}${(result.pocDistance * 100).toFixed(1)}%` : '—';
   panel.textContent = `${result.state}｜日 K 估算｜${quality}｜資料截止 ${result.cutoff || '—'}（台北日期，排除當日）` +
     `整理 ${result.rangeFrom || '—'}～${result.rangeTo || '—'}；高低 ${band(result.rangeLow, result.rangeHigh)}；` +
-    `POC ${band(result.pocLow, result.pocHigh)}；70% Value Area ${band(result.valueLow, result.valueHigh)}；` +
+    `POC ${band(result.pocLow, result.pocHigh)}；POC 距現價 ${distance}；70% Value Area ${band(result.valueLow, result.valueHigh)}；` +
     `失效價 ${price(result.invalidation)}；前高目標 ${price(result.target)}。${result.reason}`;
   panel.style.whiteSpace = 'pre-line';
 }
@@ -4246,7 +4247,7 @@ async function loadCandleChart(ticker, days) {
       wickUpColor: '#e53e3e', wickDownColor: '#38a169'
     });
     _lwSeries.setData(candles);
-    if (jayResult.pocHigh != null) {
+    if (jayResult.state !== 'WAIT' && jayResult.pocHigh != null) {
       for (const [price, color, title] of [[jayResult.pocLow, '#d69e2e', 'POC 下緣'], [jayResult.pocHigh, '#d69e2e', 'POC 上緣']]) {
         _lwSeries.createPriceLine({ price, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title });
       }
