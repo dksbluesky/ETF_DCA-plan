@@ -51,7 +51,7 @@ assert.ok(Math.abs(baseResult.pocDistance) < .05, 'nearby POC should be within 5
 const triggeredPanel = buildDisplay(baseResult, recentReference(base, { securityType: 'ETF' }), base, base);
 assert.match(triggeredPanel.priceLine, /Close 103\.50.*-3\.2%/);
 assert.match(triggeredPanel.tradeLine, /Entry \(trigger close\) 103\.50 \| Stop 100\.15 \| Target 105\.00 \| R:R 0\.45/);
-assert.match(triggeredPanel.referenceLine, /Recent reference POC \(not a Jay signal\): .*Value Area/);
+assert.match(triggeredPanel.referenceLine, /近期參考 POC（非訊號）：.*Value Area/);
 
 const far15 = analyze(base.concat(bar(11, 85, 87, 86)), { securityType: 'ETF' });
 assert.equal(far15.state, 'WAIT');
@@ -85,7 +85,7 @@ assert.ok(referenceOnly.pocLow <= 205.65 && referenceOnly.pocHigh >= 205.65);
 assert.ok(referenceOnly.valueLow <= referenceOnly.pocLow && referenceOnly.valueHigh >= referenceOnly.pocHigh);
 assert.equal(recentReference(separateCase.slice(0, 9), { securityType: 'ETF' }), null);
 
-// A recent nearby range without a sweep must not erase an older, distant Jay POC.
+// A recent nearby range without a sweep must not erase an older, distant POC.
 const nearbyNoSweep = Array.from({ length: 9 }, (_, n) => bar(n + 11, 204, 209, 205.65));
 const nearbyPoc = profile(nearbyNoSweep.slice(0, 8), 204, 209, 'ETF');
 assert.ok(Math.abs(nearbyPoc.pocLow - 205.65) / 205.65 < .05);
@@ -117,4 +117,4 @@ for (let i = 11; i < log.length; i++) {
   assert.equal(log[i].triggerDate, date(10));
 }
 
-console.log('Jay POC synthetic cases and walk-forward replay passed');
+console.log('POC synthetic cases and walk-forward replay passed');
