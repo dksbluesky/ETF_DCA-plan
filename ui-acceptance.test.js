@@ -112,6 +112,9 @@ function connectCdp(webSocketUrl) {
 }
 
 async function main() {
+  const rules = fs.readFileSync(path.join(__dirname, 'AGENTS.md'), 'utf8');
+  for (const phrase of ['git diff', 'index.html', 'test suite', 'browser console', 'screens', 'portfolio-data.json', 'Active Zone', 'commit', 'push'])
+    assert.ok(rules.includes(phrase), `AGENTS.md missing ${phrase}`);
   const browserPath = CHROME_CANDIDATES.find(candidate => fs.existsSync(candidate));
   assert.ok(browserPath, 'Chrome or Edge is required for browser acceptance testing.');
 
@@ -145,6 +148,10 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `{
+        window.__uiErrors = [];
+        window.addEventListener('error', event => window.__uiErrors.push(event.message));
+        const nativeError = console.error.bind(console);
+        console.error = (...args) => { window.__uiErrors.push(args.map(String).join(' ')); nativeError(...args); };
         const nativeFetch = window.fetch.bind(window);
         window.fetch = (input, init) => String(input).startsWith('https://api.github.com/')
           ? Promise.resolve(new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } }))
@@ -178,6 +185,217 @@ async function main() {
       await delay(100);
     }
     assert.equal(await evaluate("document.readyState === 'complete' && typeof openModal === 'function'"), true, 'production page did not finish loading');
+
+    const ui = await evaluate(`(() => {
+      toast = () => {};
+      document.getElementById('toast').classList.remove('show');
+      S.data = { dca: [
+        { id: 'held', ticker: '006208', name: '測試 ETF', type: 'ETF', currentPrice: 191.40,
+          entries: [{ id: 'buy', date: '2026-12-01', type: 'buy', shares: 1000, amount: 195731 }],
+          dividends: [], watchCriteria: { zoneMode: 'manual', manualZoneLow: 190, manualZoneHigh: 194 } },
+        { id: 'sold', ticker: 'SOLD', currentPrice: 10, entries: [], dividends: [] }
+      ], direct: [], lastUpdated: null };
+      renderAll();
+      const dashboard = document.getElementById('dashboard-positions');
+      const cards = [...dashboard.querySelectorAll('[data-position-ticker]')].map(e => e.dataset.positionTicker);
+      dashboard.querySelector('[data-position-ticker]').click();
+      const cardOpenedModal = document.getElementById('chart-overlay').classList.contains('open');
+      closeChartModal();
+      const charts = ['chart-alloc', 'chart-pnl', 'chart-line', 'chart-div'].every(id => !!document.getElementById(id));
+      switchTab('monitor');
+      const monitorActive = document.getElementById('tab-monitor').classList.contains('active') &&
+        document.querySelector('[data-tab="monitor"]').classList.contains('active');
+      const monitorCards = document.querySelectorAll('#monitor-positions .monitor-row').length;
+      const zero = Number(breakEvenPrice(191.40, -4331, 1000).toFixed(2));
+      const respectsZoneAuthority = positionManualZone({ watchCriteria: {
+        activeZoneSource: 'automatic_context', zoneMode: 'manual', manualZoneLow: 190, manualZoneHigh: 194
+      } }) === null;
+      const aggressiveZone = positionActiveMonitorZone({ watchCriteria: {
+        activeZoneSource: 'aggressive_override', zoneMode: 'aggressive_override', zoneLow: 34.47, zoneHigh: 34.75
+      } });
+      switchTab('dashboard');
+      return { tabs: document.querySelectorAll('.tab-btn').length, cards, cardOpenedModal, charts, monitorActive,
+        monitorCards, timerStopped: monitorTimer === null, zero, respectsZoneAuthority, aggressiveZone };
+    })()`);
+    assert.equal(ui.tabs, 5);
+    assert.deepEqual(ui.cards, ['006208']);
+    assert.equal(ui.cardOpenedModal, true);
+    assert.equal(ui.charts, true);
+    assert.equal(ui.monitorActive, true);
+    assert.equal(ui.monitorCards, 1);
+    assert.equal(ui.timerStopped, true);
+    assert.equal(ui.zero, 195.73);
+    assert.equal(ui.respectsZoneAuthority, true);
+    assert.deepEqual(ui.aggressiveZone, { low: 34.47, high: 34.75 });
+    console.log('PASS Dashboard charts, held positions, five tabs, Monitor timer, and break-even calculation.');
+
+    const live = await evaluate(`(async () => {
+      localStorage.setItem('fugle_key', 'ui-test-only');
+      const nativeFetch = window.fetch;
+      window.fetch = (input, init) => {
+        const url = String(input);
+        if (url.includes('api.fugle.tw') && url.includes('/historical/candles/')) {
+          const data = Array.from({ length: 65 }, (_, i) => {
+            const date = new Date(Date.now() - (64 - i) * 86400000).toISOString().slice(0, 10);
+            return { date, open: 191, high: 196, low: 189, close: 191.4 + i / 100, volume: 100000 };
+          });
+          return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
+        }
+        if (url.includes('api.fugle.tw') && url.includes('/intraday/quote/')) {
+          const price = url.endsWith('/00878') ? 26.79 : url.endsWith('/2330') ? 2000 : 191.4;
+          return Promise.resolve(new Response(JSON.stringify({ lastPrice: price, referencePrice: url.endsWith('/006208') ? 190.4 : price,
+            total: { tradeVolume: 1234 } }), { status: 200 }));
+        }
+        return nativeFetch(input, init);
+      };
+      switchTab('monitor');
+      await loadMonitorSparks();
+      while (monitorRefreshing) await new Promise(resolve => setTimeout(resolve, 10));
+      await refreshAllPrices();
+      const state = { spark: !!document.querySelector('#monitor-positions svg'),
+        updated: document.getElementById('monitor-updated').textContent.includes('最後更新'),
+        timer: monitorTimer !== null, dayUp: !!document.querySelector('#monitor-positions .day-up'),
+        zoneBar: !!document.querySelector('#monitor-positions .zone-marker'),
+        volume: document.getElementById('monitor-positions').textContent.includes('1,234 張'),
+        basis: document.getElementById('monitor-strip').textContent.includes('其他持股不變 · 未扣費用') };
+      const livePrice = S.data.dca[0].currentPrice;
+      const originalQuote = fetchLivePrice;
+      fetchLivePrice = async () => { throw new Error('offline'); };
+      await refreshAllPrices();
+      state.staleRetained = monitorStale.has('006208') && S.data.dca[0].currentPrice === livePrice;
+      fetchLivePrice = originalQuote;
+      await refreshAllPrices();
+      switchTab('dashboard');
+      state.stopped = monitorTimer === null;
+      return state;
+    })()`);
+    assert.deepEqual(live, { spark: true, updated: true, timer: true, dayUp: true,
+      zoneBar: true, volume: true, basis: true, staleRetained: true, stopped: true });
+    console.log('PASS Mocked Fugle refresh, real-series rendering path, last update, Taiwan day color, and timer cleanup.');
+
+    await evaluate(`(async () => {
+      const real = await fetch('portfolio-data.json', { cache: 'no-store' }).then(r => r.json());
+      S.data = real;
+      renderAll();
+    })()`);
+    for (const width of [390, 834, 1440]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
+      await delay(350);
+      const dash = await evaluate(`(() => {
+        const kpiCols = new Set([...document.querySelectorAll('#kpi-row .kpi')].map(el => Math.round(el.getBoundingClientRect().left))).size;
+        const posCols = new Set([...document.querySelectorAll('#dashboard-positions .position-card')].map(el => Math.round(el.getBoundingClientRect().left))).size;
+        const chartCols = new Set([...document.querySelectorAll('#tab-dashboard .grid-2 .card')].map(el => Math.round(el.getBoundingClientRect().left))).size;
+        return { scroll: document.documentElement.scrollWidth > innerWidth,
+          charts: ['chart-alloc','chart-pnl','chart-line','chart-div'].every(id => !!document.getElementById(id)),
+          kpiCols, posCols, chartCols };
+      })()`);
+      assert.equal(dash.scroll, false);
+      assert.equal(dash.charts, true);
+      if (width === 1440) {
+        assert.equal(dash.kpiCols, 4);
+        assert.equal(dash.posCols, 3);
+        assert.equal(dash.chartCols, 2);
+      } else if (width === 834) {
+        assert.ok(dash.kpiCols >= 3);
+        assert.equal(dash.posCols, 2);
+        assert.equal(dash.chartCols, 2);
+      } else {
+        assert.equal(dash.kpiCols, 2);
+        assert.equal(dash.posCols, 1);
+        assert.equal(dash.chartCols, 1);
+      }
+      console.log(`SCREENSHOT ${await screenshot(`dashboard-${width}.png`)}`);
+      await evaluate("switchTab('monitor')");
+      await delay(50);
+      const mon = await evaluate(`(() => ({
+        scroll: document.documentElement.scrollWidth > innerWidth,
+        monCols: new Set([...document.querySelectorAll('#monitor-positions .monitor-row')].map(el => Math.round(el.getBoundingClientRect().left))).size
+      }))()`);
+      assert.equal(mon.scroll, false);
+      assert.equal(mon.monCols, width === 1440 ? 3 : width === 834 ? 2 : 1);
+      console.log(`SCREENSHOT ${await screenshot(`monitor-${width}.png`)}`);
+      await evaluate("switchTab('dashboard')");
+    }
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
+    await evaluate("openChartModal('006208', '測試 ETF')");
+    await delay(1200);
+    const modal = await evaluate(`(() => {
+      const band = document.querySelector('#chart-container .chart-zone-band');
+      const rect = band?.getBoundingClientRect();
+      const tags = [...document.querySelectorAll('#chart-container .chart-price-tag')];
+      const tagRects = tags.map(el => el.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      const noOverlap = tagRects.every((r, i) => i === 0 || r.top >= tagRects[i - 1].bottom - 1);
+      const tagText = tags.map(el => el.textContent).join(' | ');
+      return { open: document.getElementById('chart-overlay').classList.contains('open'),
+        pocHidden: document.getElementById('jay-poc-panel').style.display === 'none',
+        lineCount: _chartDecisionLines.length + _chartPocLines.length,
+        levels: document.getElementById('chart-levels').textContent,
+        bandVisible: !!band && band.style.display === 'block' && rect.width > 0 && rect.height > 2,
+        tagCount: tags.length, noOverlap, tagText,
+        indicatorsHidden: _chartLayers?.indicators.every(series => series.options().visible === false),
+        signalsHidden: _chartLayers?.resetLayer.style.display === 'none',
+        errors: window.__uiErrors };
+    })()`);
+    assert.equal(modal.open, true);
+    assert.equal(modal.pocHidden, true);
+    assert.equal(modal.lineCount, 3);
+    assert.match(modal.levels, /189\.80.*193\.15/);
+    assert.match(modal.levels, /195\.73/);
+    assert.equal(modal.bandVisible, true);
+    assert.equal(modal.tagCount, 4);
+    assert.equal(modal.noOverlap, true);
+    assert.match(modal.tagText, /Zone高 193\.15/);
+    assert.match(modal.tagText, /Zone低 189\.80/);
+    assert.match(modal.tagText, /歸零 195\.73/);
+    assert.match(modal.tagText, /現價 /);
+    assert.equal(modal.indicatorsHidden, true);
+    assert.equal(modal.signalsHidden, true);
+    assert.deepEqual(modal.errors, []);
+    console.log(`SCREENSHOT ${await screenshot('modal-006208-390.png')}`);
+    const pocOpen = await evaluate(`(() => {
+      toggleChartPoc();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const band = document.querySelector('#chart-container .chart-zone-band');
+        const tags = [...document.querySelectorAll('#chart-container .chart-price-tag')].map(el => el.textContent);
+        resolve({
+          opened: document.getElementById('jay-poc-panel').style.display === 'grid',
+          bandVisible: band?.style.display === 'block',
+          pocLines: _chartPocLines.length,
+          hasPocTag: tags.some(t => t.includes('POC'))
+        });
+      }));
+    })()`);
+    assert.equal(pocOpen.opened, true);
+    assert.equal(pocOpen.bandVisible, true);
+    assert.ok(pocOpen.pocLines > 0);
+    assert.equal(pocOpen.hasPocTag, true);
+    console.log(`SCREENSHOT ${await screenshot('modal-006208-poc-390.png')}`);
+    const pocClose = await evaluate(`(() => {
+      toggleChartPoc();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const band = document.querySelector('#chart-container .chart-zone-band');
+        const tags = [...document.querySelectorAll('#chart-container .chart-price-tag')].map(el => el.textContent);
+        resolve({
+          closed: document.getElementById('jay-poc-panel').style.display === 'none',
+          lines: _chartPocLines.length,
+          bandStillVisible: band?.style.display === 'block',
+          noPocTag: !tags.some(t => t.includes('POC')),
+          hasDecisionTags: tags.some(t => t.includes('Zone高')) && tags.some(t => t.includes('歸零'))
+        });
+      }));
+    })()`);
+    assert.deepEqual(pocClose, { closed: true, lines: 0, bandStillVisible: true, noPocTag: true, hasDecisionTags: true });
+    const layerToggles = await evaluate(`(() => {
+      toggleChartIndicators(); toggleChartSignals();
+      const band = document.querySelector('#chart-container .chart-zone-band');
+      const on = _chartLayers.indicators.every(series => series.options().visible === true) &&
+        _chartLayers.resetLayer.style.display === 'block' && band?.style.display === 'block';
+      toggleChartIndicators(); toggleChartSignals();
+      return { on, off: _chartLayers.indicators.every(series => series.options().visible === false) &&
+        _chartLayers.resetLayer.style.display === 'none' && band?.style.display === 'block' };
+    })()`);
+    assert.deepEqual(layerToggles, { on: true, off: true });
+    await evaluate("closeChartModal(); localStorage.removeItem('fugle_key')");
 
     const setup = await evaluate(`(async () => {
       stopWatchAutoRefresh();
