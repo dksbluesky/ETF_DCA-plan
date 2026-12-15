@@ -302,15 +302,15 @@
       "trailStop": 2.5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 203,
-        "zoneHigh": 205,
+        "zoneLow": 189.8,
+        "zoneHigh": 193.15,
         "volThreshold": 2400,
         "stopLossMode": "manual",
-        "stopLossManual": 200,
+        "stopLossManual": 187.8,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 203,
-        "manualZoneHigh": 205,
+        "manualZoneLow": 189.8,
+        "manualZoneHigh": 193.15,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -548,11 +548,11 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 203,
-            "high": 205
+            "low": 189.8,
+            "high": 193.15
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-09T00:43:52.580Z",
+          "manualAppliedAt": "2026-12-15T00:20:00.000Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -632,20 +632,20 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 2110,
-            "high": 2120
+            "low": 1970,
+            "high": 2000
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-09T00:43:52.580Z",
+          "manualAppliedAt": "2026-12-15T00:20:00.000Z",
           "readyNotifiedPeriod": null
         },
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
         "activeZoneSource": "manual_reassessment",
-        "zoneLow": 2110,
-        "zoneHigh": 2120,
-        "manualZoneLow": 2110,
-        "manualZoneHigh": 2120,
+        "zoneLow": 1970,
+        "zoneHigh": 2000,
+        "manualZoneLow": 1970,
+        "manualZoneHigh": 2000,
         "volThreshold": 16000,
         "stopLossMode": "trail",
         "stopLossManual": null,
@@ -827,5 +827,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-09T00:43:52.580Z"
+  "lastUpdated": "2026-12-15T00:20:00.000Z"
 }
