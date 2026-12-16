@@ -4181,7 +4181,7 @@ async function refreshWatchData(listType, posId) {
   const refEl = document.getElementById('wc-ref');
   if (refEl) refEl.innerHTML = '⏳ 重新整理中… Refreshing…';
   try {
-    renderStopSuggestion(pos);
+
     await loadWatchStatus(listType, posId);
   } finally {
     _watchRefreshInFlight = false;

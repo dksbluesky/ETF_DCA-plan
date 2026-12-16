@@ -408,6 +408,7 @@ async function main() {
 
     const setup = await evaluate(`(async () => {
       stopWatchAutoRefresh();
+      window.__origRefreshWatchData = refreshWatchData;
       refreshWatchData = async () => true;
       startWatchAutoRefresh = () => {};
       window.toast = toast = () => {};
@@ -604,6 +605,55 @@ async function main() {
     console.log(`SCREENSHOT ${rightScreenshot}`);
     const sugAbsent = await evaluate("document.getElementById('wc-stop-suggestion') === null");
     assert.equal(sugAbsent, true);
+    const watchLoad = await evaluate(`(async () => {
+      window.__uiErrors = [];
+      localStorage.setItem('fugle_key', 'ui-test-only');
+      const real = await fetch('portfolio-data.json', { cache: 'no-store' }).then(r => r.json());
+      S.data = real;
+      const nativeFetch = window.fetch;
+      window.fetch = (input, init) => {
+        const url = String(input);
+        if (url.includes('api.fugle.tw') && url.includes('/historical/candles/')) {
+          const data = Array.from({ length: 65 }, (_, i) => {
+            const date = new Date(Date.now() - (64 - i) * 86400000).toISOString().slice(0, 10);
+            return { date, open: 190.5, high: 193, low: 189.5, close: 191.4, volume: 2100000 };
+          });
+          return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
+        }
+        if (url.includes('api.fugle.tw') && url.includes('/intraday/quote/')) {
+          return Promise.resolve(new Response(JSON.stringify({
+            lastPrice: 191.4, closePrice: 191.4, openPrice: 190.5, highPrice: 193, lowPrice: 189.5,
+            previousClose: 190.4, isClosed: true, total: { tradeVolume: 2100 }
+          }), { status: 200 }));
+        }
+        return nativeFetch(input, init);
+      };
+      refreshWatchData = window.__origRefreshWatchData;
+      try {
+        const pos = (S.data.dca || []).find(p => p.ticker === '006208') || (S.data.direct || []).find(p => p.ticker === '006208');
+        const listType = (S.data.dca || []).includes(pos) ? 'dca' : 'direct';
+        openModal('watch', listType + '|' + pos.id);
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          const txt = document.getElementById('wc-ref')?.textContent || '';
+          if (txt && !txt.includes('Refreshing') && !txt.includes('Loading price data')) break;
+          await new Promise(r => setTimeout(r, 30));
+        }
+        stopWatchAutoRefresh();
+        const refText = document.getElementById('wc-ref')?.textContent || '';
+        const statusText = document.getElementById('wc-status')?.textContent || '';
+        closeModal();
+        return { refText, statusText, errors: window.__uiErrors };
+      } finally {
+        window.fetch = nativeFetch;
+        localStorage.removeItem('fugle_key');
+      }
+    })()`);
+    assert.equal(watchLoad.refText.includes('Refreshing'), false, 'Entry Watch must not stay stuck on Refreshing');
+    assert.match(watchLoad.refText, /Auto-detected reference/);
+    assert.match(watchLoad.statusText, /191\.40/);
+    assert.deepEqual(watchLoad.errors, []);
+    console.log('PASS Entry Watch modal opens and loads status after hours with last close data.');
     console.log('Browser acceptance tests passed.');
   } finally {
     cdp?.close();
