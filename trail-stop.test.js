@@ -74,6 +74,22 @@ assert.ok(!cardHtml.includes('Floor'), 'stop card must not show Floor');
 assert.ok(cardHtml.includes('EFFECTIVE STOP · AUTO TRAIL'));
 assert.ok(cardHtml.includes('NT$189.86 · Distance 0.81%'));
 assert.ok(cardHtml.includes('High NT$199.85 · 5%'));
+assert.ok(cardHtml.includes('Bias Trail N/A (insufficient data)'));
+// Bias Trail formula: MAD of close vs MA20 over last 20 completed days * 1.5, clamped [3, 8], excluding current day
+assert.equal(context.calcBiasTrailPct(Array.from({ length: 38 }, (_, i) => ({ date: `2026-10-${String(i + 1).padStart(2, '0')}`, close: 100 })), '2026-12-16'), null);
+const flatCandles = Array.from({ length: 40 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), close: 100 }));
+assert.equal(context.calcBiasTrailPct(flatCandles, '2026-12-16'), 3, 'clamped to 3% minimum');
+const volCandles = Array.from({ length: 40 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), close: i % 2 === 0 ? 90 : 110 }));
+assert.equal(context.calcBiasTrailPct(volCandles, '2026-12-16'), 8, 'clamped to 8% maximum');
+const modCandles = Array.from({ length: 39 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), close: 100 + (i >= 19 ? 8 : 0) }));
+const biasWithoutToday = context.calcBiasTrailPct(modCandles, '2026-12-16');
+modCandles.push({ date: '2026-12-16', close: 500 }); // incomplete current day must be excluded
+const biasMod = context.calcBiasTrailPct(modCandles, '2026-12-16');
+assert.equal(biasMod, biasWithoutToday, 'incomplete today excluded');
+assert.ok(biasMod > 3 && biasMod < 8, 'intermediate bias computed');
+context.dailyCandleCache['006208'] = modCandles;
+const cardWithBias = context.trailStopStat(p006208, 1000);
+assert.match(cardWithBias, /Bias Trail \d\.\d% \(reference\)/);
 const card878 = context.trailStopStat(p00878, 1000);
 assert.ok(card878.includes('EFFECTIVE STOP · AUTO TRAIL · PROVISIONAL'));
 assert.ok(!card878.includes('Floor'));

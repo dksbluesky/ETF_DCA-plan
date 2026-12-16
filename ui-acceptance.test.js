@@ -322,6 +322,7 @@ async function main() {
       assert.match(mon.monText, /EFFECTIVE STOP · AUTO TRAIL/);
       assert.match(mon.monText, /EFFECTIVE STOP · AUTO TRAIL · PROVISIONAL/);
       assert.match(mon.monText, /High NT\$199\.85 · 5%/);
+      assert.match(mon.monText, /Bias Trail (3\.0% \(reference\)|N\/A \(insufficient data\))/);
       console.log(`SCREENSHOT ${await screenshot(`monitor-${width}.png`)}`);
       await evaluate("switchTab('dashboard')");
     }

@@ -880,6 +880,25 @@ function effectiveStop(pos) {
   return { price: high * (1 - percent / 100), source, high, percent, provisional, note };
 }
 
+var dailyCandleCache = {};
+
+function calcBiasTrailPct(candles, todayStr) {
+  if (!Array.isArray(candles)) return null;
+  const cutoff = todayStr || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const completed = candles
+    .filter(c => (c.date || c.time) && (c.date || c.time) < cutoff && Number.isFinite(+c.close) && +c.close > 0)
+    .sort((a, b) => (a.date || a.time).localeCompare(b.date || b.time));
+  if (completed.length < 39) return null;
+  let sumAbsDev = 0;
+  for (let i = completed.length - 20; i < completed.length; i++) {
+    let maSum = 0;
+    for (let j = i - 19; j <= i; j++) maSum += +completed[j].close;
+    const ma20 = maSum / 20;
+    sumAbsDev += Math.abs(+completed[i].close - ma20) / ma20 * 100;
+  }
+  return Math.min(8, Math.max(3, (sumAbsDev / 20) * 1.5));
+}
+
 function stopCardLines(pos, price) {
   const stop = effectiveStop(pos);
   if (!stop) return null;
@@ -889,10 +908,12 @@ function stopCardLines(pos, price) {
   const distText = price > 0 ? `${((price - stop.price) / price * 100).toFixed(2)}%` : 'N/A (no price)';
   const highText = stop.high > 0 ? `NT$${fmtStop(stop.high)}` : 'N/A (not set)';
   const pctText = stop.percent > 0 ? `${stop.percent}%` : 'N/A (not set)';
+  const bias = calcBiasTrailPct(dailyCandleCache[pos.ticker]);
   return {
     line1: `EFFECTIVE STOP · ${src}${suffix}`,
     line2: `NT$${fmtStop(stop.price)} · Distance ${distText}`,
-    line3: `High ${highText} · ${pctText}`
+    line3: `High ${highText} · ${pctText}`,
+    line4: bias != null ? `Bias Trail ${bias.toFixed(1)}% (reference)` : 'Bias Trail N/A (insufficient data)'
   };
 }
 
@@ -907,6 +928,7 @@ function trailStopStat(pos, shares) {
     <div class="stat-lbl">${lines.line1}</div>
     <div class="stat-val">${lines.line2}</div>
     <div class="stop-meta">${lines.line3}</div>
+    <div class="stop-meta">${lines.line4}</div>
     <button class="btn btn-outline btn-xs" onclick="resetTrailStop('${pos.id}')">Reset</button>
     ${history.length ? `<details class="stop-history"><summary>Trigger History ${history.length}</summary>${history.map(e => `<div>${e.date} · Close NT$${fmtStop(e.price)} · ${e.source} NT$${fmtStop(e.stop)}</div>`).join('')}</details>` : ''}
   </div>`;
@@ -1233,7 +1255,7 @@ function renderMonitor() {
         <div><span class="monitor-metric-label">未實現 P&amp;L</span><span class="monitor-metric-value ${pnlCls(calc.pnl)}">${fmt(calc.pnl)}</span></div>
         <div><span class="monitor-metric-label">總報酬 TOTAL</span><span class="monitor-metric-value ${pnlCls(calc.totalReturn)}">${fmt(calc.totalReturn)}</span></div>
         <div><span class="monitor-metric-label">成交量 VOLUME</span><span class="monitor-metric-value">${q?.tradeVol != null ? fmtN(q.tradeVol) + ' 張' : '—'}</span></div>
-        ${(() => { const l = stopCardLines(pos, price); return l ? `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">${l.line1}</span><div class="monitor-metric-value">${l.line2}</div><div class="stop-meta">${l.line3}</div></div>` : ''; })()}
+        ${(() => { const l = stopCardLines(pos, price); return l ? `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">${l.line1}</span><div class="monitor-metric-value">${l.line2}</div><div class="stop-meta">${l.line3}</div><div class="stop-meta">${l.line4}</div></div>` : ''; })()}
       </div></article>`;
   }).join('') || '<div class="empty">目前沒有持股</div>';
 }
@@ -1243,11 +1265,14 @@ async function loadMonitorSparks() {
   await Promise.all(heldPositions().map(async ({ pos }) => {
     try {
       const to = new Date().toISOString().split('T')[0];
-      const from = new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0];
+      const from = new Date(Date.now() - 70 * 86400000).toISOString().split('T')[0];
+      const sparkFrom = new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0];
       const r = await fetch(`https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/${pos.ticker}?timeframe=D&from=${from}&to=${to}`, { headers: { 'X-API-KEY': getFugleKey() } });
       if (!r.ok) return;
       const d = await r.json();
-      monitorSparks[pos.ticker] = (d.data || []).sort((a, b) => a.date.localeCompare(b.date)).map(c => +c.close).filter(Number.isFinite);
+      const sorted = (d.data || []).filter(c => Number.isFinite(+c.close)).sort((a, b) => a.date.localeCompare(b.date));
+      dailyCandleCache[pos.ticker] = sorted.map(c => ({ date: c.date, close: +c.close }));
+      monitorSparks[pos.ticker] = sorted.filter(c => c.date >= sparkFrom).map(c => +c.close);
     } catch { /* Keep the real series already shown, if any. */ }
   }));
   if (S.activeTab === 'monitor') renderMonitor();
@@ -4701,6 +4726,7 @@ async function loadCandleChart(ticker, days) {
 
     if (requestId !== _jayChartRequest) return;
     const taipeiToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    dailyCandleCache[ticker] = allCandles.map(c => ({ date: c.time, close: +c.close }));
     const completedBars = allCandles.filter(c => c.time < taipeiToday);
     const position = context?.selected;
     const jayResult = JayPoc.analyze(completedBars, { securityType: position?.type });
