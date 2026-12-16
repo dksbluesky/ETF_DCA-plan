@@ -1301,9 +1301,9 @@ async function loadMonitorSparks() {
     }
     if (i < held.length - 1) await new Promise(res => setTimeout(res, 120));
   }
-  if (S.activeTab === 'monitor') renderMonitor();
-  else if (S.activeTab === 'dca') renderDCA();
-  else if (S.activeTab === 'direct') renderDirect();
+
+
+  renderDashboard(); renderMonitor(); renderDCA(); renderDirect();
   } finally { monitorSparksInFlight = false; }
 }
 
@@ -4760,7 +4760,7 @@ async function loadCandleChart(ticker, days) {
     dailyCandleCache[ticker] = allCandles.map(c => ({ date: c.time, close: +c.close }));
     const chartBias = calcBiasTrailPct(dailyCandleCache[ticker], taipeiToday);
     console.log(`[BiasTrail] loadCandleChart ${ticker}: raw=${allCandles.length}, completed=${allCandles.filter(c => c.time < taipeiToday).length}, bias=${chartBias != null ? chartBias.toFixed(1) + '%' : 'N/A'}`);
-    if (S.activeTab === 'monitor') renderMonitor(); else if (S.activeTab === 'dca') renderDCA(); else if (S.activeTab === 'direct') renderDirect();
+    renderDashboard(); renderMonitor(); renderDCA(); renderDirect();
     const completedBars = allCandles.filter(c => c.time < taipeiToday);
     const position = context?.selected;
     const jayResult = JayPoc.analyze(completedBars, { securityType: position?.type });

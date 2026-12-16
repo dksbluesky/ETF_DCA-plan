@@ -324,6 +324,14 @@ async function main() {
       assert.match(mon.monText, /High NT\$199\.85 · 5%/);
       assert.match(mon.monText, /Bias Trail (3\.0% \(reference\)|N\/A \(insufficient data\))/);
       console.log(`SCREENSHOT ${await screenshot(`monitor-${width}.png`)}`);
+      if (width === 1440) {
+        await evaluate("switchTab('direct')");
+        await delay(50);
+        const directText = await evaluate("document.getElementById('tab-direct').textContent");
+        assert.match(directText, /Bias Trail 3\.0% \(reference\)/);
+        assert.equal(directText.includes('Bias Trail N/A'), false);
+        console.log(`SCREENSHOT ${await screenshot('direct-1440.png')}`);
+      }
       await evaluate("switchTab('dashboard')");
     }
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
