@@ -257,7 +257,8 @@ async function main() {
         timer: monitorTimer !== null, dayUp: !!document.querySelector('#monitor-positions .day-up'),
         zoneBar: !!document.querySelector('#monitor-positions .zone-marker'),
         volume: document.getElementById('monitor-positions').textContent.includes('1,234 張'),
-        basis: document.getElementById('monitor-strip').textContent.includes('其他持股不變 · 未扣費用') };
+        basis: document.getElementById('monitor-defense').textContent.includes('整體防線 Overall Defense') &&
+          document.getElementById('monitor-defense').textContent.includes('其他持股固定於目前價格 · 未扣費用') };
       const livePrice = S.data.dca[0].currentPrice;
       const originalQuote = fetchLivePrice;
       fetchLivePrice = async () => { throw new Error('offline'); };
@@ -267,10 +268,12 @@ async function main() {
       await refreshAllPrices();
       switchTab('dashboard');
       state.stopped = monitorTimer === null;
+      state.sameDefense = document.getElementById('dashboard-defense').textContent ===
+        document.getElementById('monitor-defense').textContent;
       return state;
     })()`);
     assert.deepEqual(live, { spark: true, updated: true, timer: true, dayUp: true,
-      zoneBar: true, volume: true, basis: true, staleRetained: true, stopped: true });
+      zoneBar: true, volume: true, basis: true, staleRetained: true, stopped: true, sameDefense: true });
     console.log('PASS Mocked Fugle refresh, real-series rendering path, last update, Taiwan day color, and timer cleanup.');
 
     await evaluate(`(async () => {

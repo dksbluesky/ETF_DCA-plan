@@ -81,6 +81,13 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .kpi-primary .kpi-value{font-size:23px}
 .kpi-secondary{padding:9px 11px;background:var(--surface2)}
 .kpi-secondary .kpi-value{font-size:16px;font-weight:600}
+.defense-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;margin-bottom:10px;border-left:3px solid var(--accent)}
+.defense-title{grid-column:1/-1;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+.defense-total{font:700 20px/1.2 var(--mono)}
+.defense-detail{font:600 13px/1.4 var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.defense-note{grid-column:1/-1;font-size:11px;color:var(--muted)}
+@media(min-width:601px){#monitor-strip.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.defense-card{grid-template-columns:1fr}.defense-detail{text-align:left}}
 .position-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .position-card{min-width:0;padding:10px 12px;cursor:pointer;text-align:left;color:var(--text);font:inherit;display:flex;flex-direction:column;gap:6px}
 .position-card:hover,.position-card:focus-visible{border-color:var(--accent);outline:none}
@@ -283,6 +290,7 @@ tr:hover td{background:var(--bg)}
       <button class="btn btn-outline btn-sm" id="refresh-all-btn" onclick="refreshAllPrices()">🔄 更新所有股價 Refresh All Prices</button>
     </div>
     <div class="kpi-row" id="kpi-row"></div>
+    <div id="dashboard-defense"></div>
     <div class="sec-title" style="margin-bottom:12px">目前持股 Positions</div>
     <div class="position-grid" id="dashboard-positions"></div>
     <div class="grid-2" style="margin-bottom:16px">
@@ -302,6 +310,7 @@ tr:hover td{background:var(--bg)}
       <button class="btn btn-outline btn-sm" id="monitor-refresh-btn" onclick="refreshAllPrices()">🔄 更新股價</button>
     </div>
     <div class="kpi-row" id="monitor-strip"></div>
+    <div id="monitor-defense"></div>
     <div class="monitor-status-strip" id="monitor-summary"></div>
     <div class="position-grid" id="monitor-positions"></div>
   </div>
@@ -978,6 +987,7 @@ function renderCharts() {
 // ── Dashboard ──────────────────────────────────────────────────────────────
 function renderDashboard() {
   const t = totals();
+  const held = heldPositions();
   const pC = t.pnl >= 0 ? 'c-green' : 'c-red';
   const rC = t.realizedPnl >= 0 ? 'c-green' : 'c-red';
   const tRC = t.totalReturn >= 0 ? 'c-green' : 'c-red';
@@ -991,7 +1001,8 @@ function renderDashboard() {
     ${t.realizedPnl ? `<div class="kpi kpi-secondary"><div class="kpi-label">已實現損益 Realized P&amp;L</div><div class="kpi-value ${rC}">${fmt(t.realizedPnl)}</div></div>` : ''}
     <div class="kpi kpi-secondary"><div class="kpi-label">預計年股利 Projected Ann. Div.</div><div class="kpi-value c-gold">${fmt(t.divProj)}</div><div class="kpi-sub">≈ ${fmt(t.divProj / 12)}/月 mo.</div></div>
     <div class="kpi kpi-secondary"><div class="kpi-label">已收股利 Dividends Rcvd</div><div class="kpi-value c-gold">${fmt(t.divRcvd)}</div></div>`;
-  document.getElementById('dashboard-positions').innerHTML = heldPositions().map(({ pos, calc }) => {
+  document.getElementById('dashboard-defense').innerHTML = defenseCardMarkup(t, held);
+  document.getElementById('dashboard-positions').innerHTML = held.map(({ pos, calc }) => {
     const zone = positionActiveMonitorZone(pos);
     const q = S.quoteCache[pos.ticker];
     return `<button class="card position-card" data-position-ticker="${pos.ticker}"><div class="position-card-hd"><div><span class="position-card-sym">${pos.ticker}</span><span class="position-card-name">${pos.name || ''}</span></div><div class="position-price">NT$${(+pos.currentPrice || 0).toFixed(2)}</div></div>
@@ -1053,6 +1064,19 @@ function breakEvenPrice(price, totalReturn, shares) {
   return shares > 0 && price > 0 ? price - totalReturn / shares : null;
 }
 
+function defenseCardMarkup(t, held) {
+  const etf = held.find(({ pos }) => pos.ticker === '006208');
+  const quotesReady = held.every(({ pos }) => S.quoteCache[pos.ticker] && !monitorStale.has(pos.ticker));
+  const price = etf && +etf.pos.currentPrice;
+  const zero = quotesReady && etf ? breakEvenPrice(price, t.totalReturn, etf.calc.totalShares) : null;
+  const detail = zero === null ? '006208 報價待更新，歸零價位暫不顯示'
+    : `006208 現價 ${price.toFixed(2)} · 歸零線 ${zero.toFixed(2)} · <span style="white-space:nowrap">緩衝 ${(price - zero).toFixed(2)} 元</span>`;
+  return `<div class="card defense-card"><div class="defense-title">整體防線 Overall Defense (含息總報酬)</div>
+    <div><div class="kpi-label">總報酬金額</div><div class="defense-total ${pnlCls(t.totalReturn)}">${fmt(t.totalReturn)}</div></div>
+    <div><div class="kpi-label">以 006208 換算的歸零價位</div><div class="defense-detail">${detail}</div></div>
+    <div class="defense-note">其他持股固定於目前價格 · 未扣費用${quotesReady ? ' · Fugle 報價已更新' : ' · 報價未全部更新，總報酬使用目前載入價格'}</div></div>`;
+}
+
 const monitorSparks = {};
 const monitorStale = new Set();
 let monitorUpdatedAt = null, monitorTimer = null, monitorRefreshing = false;
@@ -1090,13 +1114,10 @@ function monitorAlert(price, zone, quote, stale) {
 
 function renderMonitor() {
   const t = totals(), held = heldPositions();
-  const etf = held.filter(({ pos }) => pos.ticker === '006208');
-  const etfShares = etf.reduce((sum, { calc }) => sum + calc.totalShares, 0);
-  const zero = etf.length ? breakEvenPrice(+etf[0].pos.currentPrice, t.totalReturn, etfShares) : null;
   document.getElementById('monitor-strip').innerHTML = `
     <div class="kpi kpi-primary"><div class="kpi-label">總報酬（含股息）</div><div class="kpi-value ${pnlCls(t.totalReturn)}">${fmt(t.totalReturn)}</div></div>
-    <div class="kpi kpi-primary"><div class="kpi-label">合計損益（不含股息）</div><div class="kpi-value ${pnlCls(t.totalPnl)}">${fmt(t.totalPnl)}</div></div>
-    ${zero === null ? '' : `<div class="kpi kpi-secondary"><div class="kpi-label">006208 歸零線 Break-even</div><div class="kpi-value">NT$${zero.toFixed(2)}</div><div class="kpi-sub">其他持股不變 · 未扣費用</div></div>`}`;
+    <div class="kpi kpi-primary"><div class="kpi-label">合計損益（不含股息）</div><div class="kpi-value ${pnlCls(t.totalPnl)}">${fmt(t.totalPnl)}</div></div>`;
+  document.getElementById('monitor-defense').innerHTML = defenseCardMarkup(t, held);
   document.getElementById('monitor-updated').textContent = `${monitorUpdatedAt ? '最後更新 ' + monitorUpdatedAt.toLocaleTimeString('zh-TW') : '尚未更新'}${monitorStale.size ? ' · 部分報價已過期' : ''}`;
   const withZone = held.filter(({ pos }) => positionActiveMonitorZone(pos));
   document.getElementById('monitor-summary').innerHTML = `<span>持有標的 ${held.length}</span><span>有效 Active Zone ${withZone.length}</span>
