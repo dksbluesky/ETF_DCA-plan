@@ -854,8 +854,6 @@ const POST_TRIGGER_TRAIL_DEFAULTS = {
   '2330': { legacyHigh: 2575, initialHigh: 2080, provisional: false, note: '2026-12-11 後反彈高點' },
   '00878': { legacyHigh: 35.51, initialHigh: 27.23, provisional: true, note: '2026-12-16 收盤暫定' }
 };
-const STOP_INVALIDATION_FLOORS = { '2330': 1955 };
-
 function fmtStop(n) {
   return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -874,44 +872,27 @@ function effectiveTrailHigh(pos) {
   return { high: rawHigh || +(pos.currentPrice || 0), provisional: !!pos.trailProvisional, note: pos.trailProvisional ? '暫定' : '' };
 }
 
-function suggestedStopRange(pos) {
-  const zone = typeof positionManualZone === 'function' ? positionManualZone(pos) : null;
-  if (!zone) return null;
-  const floor = +(pos.watchCriteria?.stopLossManual || 0) || STOP_INVALIDATION_FLOORS[pos.ticker] || 0;
-  if (floor > 0 && zone.low >= floor) return { low: floor, high: zone.low };
-  return null;
-}
-
 function effectiveStop(pos) {
-  const manual = +(pos.watchCriteria?.stopLossManual || 0);
   const { high, provisional, note } = effectiveTrailHigh(pos);
   const percent = trailStopPercent(pos);
-  const autoPrice = high > 0 && percent > 0 ? high * (1 - percent / 100) : 0;
-  if (autoPrice > 0 && manual > 0) {
-    if (autoPrice >= manual) {
-      return { price: autoPrice, source: 'Auto Trail', autoPrice, manualFloor: manual, high, percent, provisional, note };
-    }
-    return { price: manual, source: 'Manual Floor', autoPrice, manualFloor: manual, high, percent, provisional, note };
-  }
-  if (autoPrice > 0) return { price: autoPrice, source: 'Auto Trail', autoPrice, manualFloor: 0, high, percent, provisional, note };
-  if (manual > 0) return { price: manual, source: 'Manual Floor', autoPrice: 0, manualFloor: manual, high: 0, percent: 0, provisional: false, note: '' };
-  return null;
+  if (!(high > 0 && percent > 0)) return null;
+  const source = (pos.trailStopUserSet || pos.trailHighUserSet) ? 'Manual Trail' : 'Auto Trail';
+  return { price: high * (1 - percent / 100), source, high, percent, provisional, note };
 }
 
 function stopCardLines(pos, price) {
   const stop = effectiveStop(pos);
   if (!stop) return null;
   const trigger = pos.stopTrigger;
-  const src = stop.source === 'Manual Floor' ? 'MANUAL FLOOR' : 'AUTO TRAIL';
+  const src = stop.source === 'Manual Trail' ? 'MANUAL TRAIL' : 'AUTO TRAIL';
   const suffix = trigger ? ' · TRIGGERED / INVALIDATED (by close)' : stop.provisional ? ' · PROVISIONAL' : '';
   const distText = price > 0 ? `${((price - stop.price) / price * 100).toFixed(2)}%` : 'N/A (no price)';
   const highText = stop.high > 0 ? `NT$${fmtStop(stop.high)}` : 'N/A (not set)';
   const pctText = stop.percent > 0 ? `${stop.percent}%` : 'N/A (not set)';
-  const floorText = stop.manualFloor > 0 ? `NT$${fmtStop(stop.manualFloor)}` : 'N/A (not set)';
   return {
     line1: `EFFECTIVE STOP · ${src}${suffix}`,
     line2: `NT$${fmtStop(stop.price)} · Distance ${distText}`,
-    line3: `High ${highText} · ${pctText} · Floor ${floorText}`
+    line3: `High ${highText} · ${pctText}`
   };
 }
 
@@ -1936,7 +1917,6 @@ function openModal(type, ctx) {
             <option value="manual"${wc.stopLossMode === 'manual' ? ' selected' : ''}>手動輸入 Manual</option>
           </select>
           <input class="form-input" id="wc-stopmanual" type="number" step="0.01" placeholder="NT$ · 清空即返回 Auto Trail" value="${wc.stopLossManual ?? ''}" style="margin-top:6px;${wc.stopLossMode === 'manual' || +wc.stopLossManual > 0 ? '' : 'display:none'}" oninput="onWatchFieldInput('${listType}','${posId}')">
-          <div id="wc-stop-suggestion" class="stop-meta" style="margin-top:4px;${wc.stopLossMode === 'manual' || +wc.stopLossManual > 0 ? '' : 'display:none'}"></div>
         </div>
         <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Market Level Settings</summary>
           <div style="margin-top:10px"><label class="form-label">Market Level Timeframe</label>
@@ -1961,7 +1941,6 @@ function openModal(type, ctx) {
   document.getElementById('m-body').innerHTML = body;
   document.getElementById('m-foot').innerHTML = foot;
   document.getElementById('overlay').classList.add('open');
-  if (type === 'watch') { const [lt, pid] = ctx.split('|'); const p = (lt === 'dca' ? S.data.dca : S.data.direct).find(x => x.id === pid); if (p) renderStopSuggestion(p); }
   if (S._autoFetch) { const t = S._autoFetch; S._autoFetch = null; setTimeout(() => fetchPriceIntoModal(t), 300); }
 }
 
@@ -3316,7 +3295,6 @@ async function loadWatchStatus(listType, posId) {
     // value, leaving very little room left for the leg-tracker to stabilize on a tighter window.
     const candles = await fetchDailyCandlesLite(pos.ticker, 130);
     _watchCandles = candles; _watchMarketCandles = null; _watchPos = pos; _watchListType = listType; _watchPosId = posId;
-    renderStopSuggestion(pos);
     const def = detectWatchDefaults(candles);
     await recalculateMarketLevelSuggestions(listType, posId, true);
     const zlEl = document.getElementById('wc-zonelow'), zhEl = document.getElementById('wc-zonehigh'), vtEl = document.getElementById('wc-volth');
@@ -3350,19 +3328,6 @@ function onWatchStopModeChange(listType, posId) {
   onWatchFieldInput(listType, posId);
 }
 
-function renderStopSuggestion(pos) {
-  const el = document.getElementById('wc-stop-suggestion');
-  if (!el) return;
-  const manualInput = document.getElementById('wc-stopmanual');
-  const editing = gv('wc-stopmode') === 'manual' || (manualInput && manualInput.style.display !== 'none');
-  el.style.display = editing ? '' : 'none';
-  if (!editing) return;
-  const range = suggestedStopRange(pos);
-  el.textContent = range
-    ? `Suggested NT$${fmtStop(range.low)}–${fmtStop(range.high)}`
-    : 'Suggested N/A (no Active Zone)';
-}
-
 // Persist every field edit immediately
 // change) so closing the modal any way — ✕, click-outside, or the Save button — keeps the
 // user's last typed values instead of losing them back to auto-detected suggestions.
@@ -3371,7 +3336,6 @@ function onWatchFieldInput(listType, posId) {
   persistWatchCriteria(listType, posId);
   renderActiveWatchZone();
   const pos = (listType === 'dca' ? S.data.dca : S.data.direct).find(p => p.id === posId);
-  if (pos) renderStopSuggestion(pos);
   if (listType === 'dca') renderDCA(); else renderDirect();
   recomputeWatchStatus();
 }
@@ -3848,8 +3812,7 @@ function recomputeWatchStatus() {
 `;
  const c4text = isUnconfirmedSession ? c4IntradayText : c4OfficialText;
 
-  const manualInput = gf('wc-stopmanual') || 0;
-  const stopPrice = effectiveStop({ ...pos, watchCriteria: { ...(pos.watchCriteria || {}), stopLossManual: manualInput || null } })?.price ?? null;
+  const stopPrice = gf('wc-stopmanual') > 0 ? gf('wc-stopmanual') : effectiveStop(pos)?.price ?? null;
 
   // Left-Side Starter base authorization. TAR / OBI / VWAP / spread execution
   // risk remains owned by TAR-OBI and does not become a confirmed entry signal here.

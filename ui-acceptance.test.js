@@ -318,9 +318,10 @@ async function main() {
       assert.equal(mon.scroll, false);
       assert.equal(mon.monCols, width === 1440 ? 3 : width === 834 ? 2 : 1);
       assert.equal(mon.monText.includes('Suggested'), false, 'Monitor cards must not show Suggested');
+      assert.equal(mon.monText.includes('Floor'), false, 'Monitor cards must not show Floor');
       assert.match(mon.monText, /EFFECTIVE STOP · AUTO TRAIL/);
       assert.match(mon.monText, /EFFECTIVE STOP · AUTO TRAIL · PROVISIONAL/);
-      assert.match(mon.monText, /Floor N\/A \(not set\)/);
+      assert.match(mon.monText, /High NT\$199\.85 · 5%/);
       console.log(`SCREENSHOT ${await screenshot(`monitor-${width}.png`)}`);
       await evaluate("switchTab('dashboard')");
     }
@@ -601,30 +602,8 @@ async function main() {
     console.log(`SCREENSHOT ${leftScreenshot}`);
     console.log(`SCREENSHOT ${executedScreenshot}`);
     console.log(`SCREENSHOT ${rightScreenshot}`);
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    const floorEdit = await evaluate(`(async () => {
-      const real = await fetch('portfolio-data.json', { cache: 'no-store' }).then(r => r.json());
-      S.data = real;
-      const pos = S.data.dca.find(p => p.ticker === '006208' && p.entries?.length) || S.data.direct.find(p => p.ticker === '006208' && p.transactions?.length);
-      const listType = S.data.dca.includes(pos) ? 'dca' : 'direct';
-      openModal('watch', listType + '|' + pos.id);
-      await new Promise(resolve => setTimeout(resolve, 100));
-      stopWatchAutoRefresh();
-      switchWatchMainTab('zone');
-      const sug = document.getElementById('wc-stop-suggestion');
-      const shown = sug.style.display !== 'none' ? sug.textContent : '';
-      document.getElementById('wc-stopmode').value = 'trail';
-      onWatchStopModeChange(listType, pos.id);
-      const hiddenWhenTrail = document.getElementById('wc-stop-suggestion').style.display === 'none';
-      document.getElementById('wc-stopmode').value = 'manual';
-      document.getElementById('wc-stopmanual').value = '187.8';
-      onWatchStopModeChange(listType, pos.id);
-      return { shown, hiddenWhenTrail };
-    })()`);
-    assert.equal(floorEdit.shown, 'Suggested NT$187.80–189.80');
-    assert.equal(floorEdit.hiddenWhenTrail, true);
-    console.log(`SCREENSHOT ${await screenshot('watch-floor-edit-1440.png')}`);
-    console.log('PASS Floor edit UI shows Suggested only while editing.');
+    const sugAbsent = await evaluate("document.getElementById('wc-stop-suggestion') === null");
+    assert.equal(sugAbsent, true);
     console.log('Browser acceptance tests passed.');
   } finally {
     cdp?.close();
