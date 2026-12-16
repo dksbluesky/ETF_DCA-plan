@@ -908,17 +908,17 @@ function trailStopStat(pos, shares) {
   const range = suggestedStopRange(pos);
 
 
-  const provTag = stop.provisional ? ` · <span class="c-gold">暫定 Provisional (${stop.note})</span>` : '';
-  const floorTag = stop.manualFloor > 0 && stop.source === 'Auto Trail' ? ` · 手動下限 NT$${fmtStop(stop.manualFloor)}` : '';
-  const rangeTag = range ? `<div class="stop-meta">建議區間 NT$${fmtStop(range.low)}–${fmtStop(range.high)}</div>` : '';
+  const provTag = stop.provisional ? ` · <span class="c-gold">Provisional</span>` : '';
+  const floorTag = stop.manualFloor > 0 && stop.source === 'Auto Trail' ? ` · Floor NT$${fmtStop(stop.manualFloor)}` : '';
+  const rangeTag = range ? `<div class="stop-meta">Suggested NT$${fmtStop(range.low)}–${fmtStop(range.high)}</div>` : '';
   return `<div class="stat stop-stat"${trigger ? ' style="border:1px solid var(--red)"' : ''}>
-    <div class="stat-lbl">有效停損 Effective Stop · ${stop.source}${stop.provisional ? ' (暫定)' : ''}</div>
-    <div class="stat-val">NT$${fmtStop(stop.price)} <small>距現價 ${distance}%</small></div>
-    ${stop.high > 0 ? `<div class="stop-meta">高點 NT$${fmtStop(stop.high)} · ${stop.percent}%${floorTag}${provTag}</div>` : ''}
+    <div class="stat-lbl">Effective Stop · ${stop.source}${stop.provisional ? ' (Provisional)' : ''}</div>
+    <div class="stat-val">NT$${fmtStop(stop.price)} <small>Distance ${distance}%</small></div>
+    ${stop.high > 0 ? `<div class="stop-meta">High NT$${fmtStop(stop.high)} · ${stop.percent}%${floorTag}${provTag}</div>` : ''}
     ${rangeTag}
-    ${trigger ? `<div class="stop-trigger">已觸發失效 · 收盤 NT$${fmtStop(trigger.price)} · ${trigger.date}</div>` : ''}
-    <button class="btn btn-outline btn-xs" onclick="resetTrailStop('${pos.id}')">重設追蹤 Reset</button>
-    ${history.length ? `<details class="stop-history"><summary>觸發紀錄 ${history.length}</summary>${history.map(e => `<div>${e.date} · 收盤 NT$${fmtStop(e.price)} · ${e.source} NT$${fmtStop(e.stop)}</div>`).join('')}</details>` : ''}
+    ${trigger ? `<div class="stop-trigger">Triggered / Invalidated · Close NT$${fmtStop(trigger.price)} · ${trigger.date}</div>` : ''}
+    <button class="btn btn-outline btn-xs" onclick="resetTrailStop('${pos.id}')">Reset</button>
+    ${history.length ? `<details class="stop-history"><summary>Trigger History ${history.length}</summary>${history.map(e => `<div>${e.date} · Close NT$${fmtStop(e.price)} · ${e.source} NT$${fmtStop(e.stop)}</div>`).join('')}</details>` : ''}
   </div>`;
 }
 
@@ -1243,7 +1243,7 @@ function renderMonitor() {
         <div><span class="monitor-metric-label">未實現 P&amp;L</span><span class="monitor-metric-value ${pnlCls(calc.pnl)}">${fmt(calc.pnl)}</span></div>
         <div><span class="monitor-metric-label">總報酬 TOTAL</span><span class="monitor-metric-value ${pnlCls(calc.totalReturn)}">${fmt(calc.totalReturn)}</span></div>
         <div><span class="monitor-metric-label">成交量 VOLUME</span><span class="monitor-metric-value">${q?.tradeVol != null ? fmtN(q.tradeVol) + ' 張' : '—'}</span></div>
-        ${(() => { const st = effectiveStop(pos); if (!st) return ''; const dist = price > 0 ? ((price - st.price) / price * 100).toFixed(2) : '—'; const rng = suggestedStopRange(pos); return `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">有效停損 STOP · ${st.source}${st.provisional ? ' · 暫定 Provisional' : ''}</span><span class="monitor-metric-value">NT$${fmtStop(st.price)} <small style="color:var(--muted)">(距 ${dist}%${st.high > 0 ? ` · 高 ${fmtStop(st.high)} · ${st.percent}%` : ''}${st.manualFloor > 0 && st.source === 'Auto Trail' ? ` · 下限 ${fmtStop(st.manualFloor)}` : ''}${rng ? ` · 建議 ${fmtStop(rng.low)}–${fmtStop(rng.high)}` : ''})</small></span></div>`; })()}
+        ${(() => { const st = effectiveStop(pos); if (!st) return ''; const dist = price > 0 ? ((price - st.price) / price * 100).toFixed(2) : '—'; const rng = suggestedStopRange(pos); return `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">Effective Stop · ${st.source}${st.provisional ? ' · Provisional' : ''}</span><span class="monitor-metric-value">NT$${fmtStop(st.price)} <small style="color:var(--muted)">(Distance ${dist}%${st.high > 0 ? ` · High ${fmtStop(st.high)} · ${st.percent}%` : ''}${st.manualFloor > 0 && st.source === 'Auto Trail' ? ` · Floor ${fmtStop(st.manualFloor)}` : ''}${rng ? ` · Suggested ${fmtStop(rng.low)}–${fmtStop(rng.high)}` : ''})</small></span></div>`; })()}
       </div></article>`;
   }).join('') || '<div class="empty">目前沒有持股</div>';
 }
