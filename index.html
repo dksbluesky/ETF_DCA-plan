@@ -510,7 +510,7 @@ async function loadData(force = false) {
         renderAll();
         setSS('error', '⚠ 未同步');
         toast('📝 已載入本機變更 / Local changes loaded — save to GitHub when PAT is ready', 'err');
-        if (getFugleKey()) setTimeout(() => refreshAllPrices(), 800);
+        if (getFugleKey()) setTimeout(() => { refreshAllPrices(); loadMonitorSparks(); }, 800);
         return;
       } catch(e) {}
     }
@@ -543,7 +543,7 @@ async function loadData(force = false) {
     renderAll();
     setSS('saved', '✓ Synced');
     toast('已載入 Loaded from GitHub', 'ok');
-    if (getFugleKey()) setTimeout(() => refreshAllPrices(), 800);
+    if (getFugleKey()) setTimeout(() => { refreshAllPrices(); loadMonitorSparks(); }, 800);
   } catch (e) {
     // GitHub failed — fall back to local cache if available
     const cached = localStorage.getItem('p_cache');
@@ -553,7 +553,7 @@ async function loadData(force = false) {
         renderAll();
         setSS('error', '✗ Offline');
         toast('⚠️ GitHub 無法連線，使用本機快取 / Using local cache', 'err');
-        if (getFugleKey()) setTimeout(() => refreshAllPrices(), 800);
+        if (getFugleKey()) setTimeout(() => { refreshAllPrices(); loadMonitorSparks(); }, 800);
         return;
       } catch(e2) {}
     }
@@ -1260,7 +1260,14 @@ function renderMonitor() {
   }).join('') || '<div class="empty">目前沒有持股</div>';
 }
 
+let monitorSparksInFlight = false;
 async function loadMonitorSparks() {
+  const fugleKey = getFugleKey();
+  const held = heldPositions();
+  console.log(`[BiasTrail] loadMonitorSparks entry: tab=${S.activeTab}, hasKey=${!!fugleKey}, held=${held.length}`);
+  if (!fugleKey || monitorSparksInFlight) return;
+  monitorSparksInFlight = true;
+  try {
   const fugleKey = getFugleKey();
   if (!fugleKey) return;
   const taipeiToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -1279,6 +1286,7 @@ async function loadMonitorSparks() {
       }
       if (!r.ok) { console.warn(`[BiasTrail] loadMonitorSparks ${pos.ticker}: HTTP ${r.status}`); continue; }
       const d = await r.json();
+      console.log(`[BiasTrail] Fugle response ${pos.ticker}: count=${(d.data || []).length}`);
       const sorted = (d.data || []).filter(c => Number.isFinite(+c.close)).sort((a, b) => a.date.localeCompare(b.date));
       const nextCache = sorted.map(c => ({ date: c.date, close: +c.close }));
       if (!dailyCandleCache[pos.ticker] || nextCache.length >= dailyCandleCache[pos.ticker].length) {
@@ -1296,6 +1304,7 @@ async function loadMonitorSparks() {
   if (S.activeTab === 'monitor') renderMonitor();
   else if (S.activeTab === 'dca') renderDCA();
   else if (S.activeTab === 'direct') renderDirect();
+  } finally { monitorSparksInFlight = false; }
 }
 
 function stopMonitorTimer() { if (monitorTimer) clearInterval(monitorTimer); monitorTimer = null; }
@@ -4329,6 +4338,7 @@ async function refreshAllPrices() {
   if (btn) { btn.disabled = false; btn.textContent = '🔄 更新所有股價 Refresh All Prices'; }
   if (monitorBtn) monitorBtn.disabled = false;
   monitorRefreshing = false;
+  if (getFugleKey() && heldPositions().some(({ pos }) => !dailyCandleCache[pos.ticker])) loadMonitorSparks();
   toast(`更新完成 Updated ${ok} ticker${ok!==1?'s':''}${fail ? `，${fail} 失敗 failed` : ''}`, fail ? 'err' : 'ok');
 }
 
@@ -4704,6 +4714,7 @@ async function loadCandleChart(ticker, days) {
         }
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const d = await r.json();
+        console.log(`[BiasTrail] Fugle chart response ${ticker}: count=${(d.data || []).length}`);
         for (const candle of (d.data || [])) merged.set(candle.date, candle);
         chunkFrom = new Date(chunkTo.getTime() + 86400000);
       }
