@@ -898,25 +898,34 @@ function effectiveStop(pos) {
   return null;
 }
 
+function stopCardLines(pos, price) {
+  const stop = effectiveStop(pos);
+  if (!stop) return null;
+  const trigger = pos.stopTrigger;
+  const src = stop.source === 'Manual Floor' ? 'MANUAL FLOOR' : 'AUTO TRAIL';
+  const suffix = trigger ? ' · TRIGGERED / INVALIDATED (by close)' : stop.provisional ? ' · PROVISIONAL' : '';
+  const distText = price > 0 ? `${((price - stop.price) / price * 100).toFixed(2)}%` : 'N/A (no price)';
+  const highText = stop.high > 0 ? `NT$${fmtStop(stop.high)}` : 'N/A (not set)';
+  const pctText = stop.percent > 0 ? `${stop.percent}%` : 'N/A (not set)';
+  const floorText = stop.manualFloor > 0 ? `NT$${fmtStop(stop.manualFloor)}` : 'N/A (not set)';
+  return {
+    line1: `EFFECTIVE STOP · ${src}${suffix}`,
+    line2: `NT$${fmtStop(stop.price)} · Distance ${distText}`,
+    line3: `High ${highText} · ${pctText} · Floor ${floorText}`
+  };
+}
+
 function trailStopStat(pos, shares) {
   if (shares <= 0) return '';
-  const stop = effectiveStop(pos), price = +pos.currentPrice || 0;
-  if (!stop) return '';
-  const distance = price > 0 ? ((price - stop.price) / price * 100).toFixed(2) : '—';
+  const price = +pos.currentPrice || 0;
+  const lines = stopCardLines(pos, price);
+  if (!lines) return '';
   const trigger = pos.stopTrigger;
   const history = pos.stopTriggerHistory || [];
-  const range = suggestedStopRange(pos);
-
-
-  const provTag = stop.provisional ? ` · <span class="c-gold">Provisional</span>` : '';
-  const floorTag = stop.manualFloor > 0 && stop.source === 'Auto Trail' ? ` · Floor NT$${fmtStop(stop.manualFloor)}` : '';
-  const rangeTag = range ? `<div class="stop-meta">Suggested NT$${fmtStop(range.low)}–${fmtStop(range.high)}</div>` : '';
   return `<div class="stat stop-stat"${trigger ? ' style="border:1px solid var(--red)"' : ''}>
-    <div class="stat-lbl">Effective Stop · ${stop.source}${stop.provisional ? ' (Provisional)' : ''}</div>
-    <div class="stat-val">NT$${fmtStop(stop.price)} <small>Distance ${distance}%</small></div>
-    ${stop.high > 0 ? `<div class="stop-meta">High NT$${fmtStop(stop.high)} · ${stop.percent}%${floorTag}${provTag}</div>` : ''}
-    ${rangeTag}
-    ${trigger ? `<div class="stop-trigger">Triggered / Invalidated · Close NT$${fmtStop(trigger.price)} · ${trigger.date}</div>` : ''}
+    <div class="stat-lbl">${lines.line1}</div>
+    <div class="stat-val">${lines.line2}</div>
+    <div class="stop-meta">${lines.line3}</div>
     <button class="btn btn-outline btn-xs" onclick="resetTrailStop('${pos.id}')">Reset</button>
     ${history.length ? `<details class="stop-history"><summary>Trigger History ${history.length}</summary>${history.map(e => `<div>${e.date} · Close NT$${fmtStop(e.price)} · ${e.source} NT$${fmtStop(e.stop)}</div>`).join('')}</details>` : ''}
   </div>`;
@@ -1243,7 +1252,7 @@ function renderMonitor() {
         <div><span class="monitor-metric-label">未實現 P&amp;L</span><span class="monitor-metric-value ${pnlCls(calc.pnl)}">${fmt(calc.pnl)}</span></div>
         <div><span class="monitor-metric-label">總報酬 TOTAL</span><span class="monitor-metric-value ${pnlCls(calc.totalReturn)}">${fmt(calc.totalReturn)}</span></div>
         <div><span class="monitor-metric-label">成交量 VOLUME</span><span class="monitor-metric-value">${q?.tradeVol != null ? fmtN(q.tradeVol) + ' 張' : '—'}</span></div>
-        ${(() => { const st = effectiveStop(pos); if (!st) return ''; const dist = price > 0 ? ((price - st.price) / price * 100).toFixed(2) : '—'; const rng = suggestedStopRange(pos); return `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">Effective Stop · ${st.source}${st.provisional ? ' · Provisional' : ''}</span><span class="monitor-metric-value">NT$${fmtStop(st.price)} <small style="color:var(--muted)">(Distance ${dist}%${st.high > 0 ? ` · High ${fmtStop(st.high)} · ${st.percent}%` : ''}${st.manualFloor > 0 && st.source === 'Auto Trail' ? ` · Floor ${fmtStop(st.manualFloor)}` : ''}${rng ? ` · Suggested ${fmtStop(rng.low)}–${fmtStop(rng.high)}` : ''})</small></span></div>`; })()}
+        ${(() => { const l = stopCardLines(pos, price); return l ? `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">${l.line1}</span><div class="monitor-metric-value">${l.line2}</div><div class="stop-meta">${l.line3}</div></div>` : ''; })()}
       </div></article>`;
   }).join('') || '<div class="empty">目前沒有持股</div>';
 }
@@ -1927,7 +1936,7 @@ function openModal(type, ctx) {
             <option value="manual"${wc.stopLossMode === 'manual' ? ' selected' : ''}>手動輸入 Manual</option>
           </select>
           <input class="form-input" id="wc-stopmanual" type="number" step="0.01" placeholder="NT$ · 清空即返回 Auto Trail" value="${wc.stopLossManual ?? ''}" style="margin-top:6px;${wc.stopLossMode === 'manual' || +wc.stopLossManual > 0 ? '' : 'display:none'}" oninput="onWatchFieldInput('${listType}','${posId}')">
-          <div id="wc-stop-suggestion" class="stop-meta" style="margin-top:4px">建議區間計算中…</div>
+          <div id="wc-stop-suggestion" class="stop-meta" style="margin-top:4px;${wc.stopLossMode === 'manual' || +wc.stopLossManual > 0 ? '' : 'display:none'}"></div>
         </div>
         <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Market Level Settings</summary>
           <div style="margin-top:10px"><label class="form-label">Market Level Timeframe</label>
@@ -1952,6 +1961,7 @@ function openModal(type, ctx) {
   document.getElementById('m-body').innerHTML = body;
   document.getElementById('m-foot').innerHTML = foot;
   document.getElementById('overlay').classList.add('open');
+  if (type === 'watch') { const [lt, pid] = ctx.split('|'); const p = (lt === 'dca' ? S.data.dca : S.data.direct).find(x => x.id === pid); if (p) renderStopSuggestion(p); }
   if (S._autoFetch) { const t = S._autoFetch; S._autoFetch = null; setTimeout(() => fetchPriceIntoModal(t), 300); }
 }
 
@@ -3343,10 +3353,14 @@ function onWatchStopModeChange(listType, posId) {
 function renderStopSuggestion(pos) {
   const el = document.getElementById('wc-stop-suggestion');
   if (!el) return;
+  const manualInput = document.getElementById('wc-stopmanual');
+  const editing = gv('wc-stopmode') === 'manual' || (manualInput && manualInput.style.display !== 'none');
+  el.style.display = editing ? '' : 'none';
+  if (!editing) return;
   const range = suggestedStopRange(pos);
   el.textContent = range
-    ? `建議區間：NT$${fmtStop(range.low)}–${fmtStop(range.high)}（失效/手動下限至 Active Zone 下緣；僅參考，不會自動套用）`
-    : '無 Active Zone，僅使用 Auto Trail 自動追蹤停損（不顯示建議區間）';
+    ? `Suggested NT$${fmtStop(range.low)}–${fmtStop(range.high)}`
+    : 'Suggested N/A (no Active Zone)';
 }
 
 // Persist every field edit immediately
@@ -4204,6 +4218,7 @@ async function refreshWatchData(listType, posId) {
   const refEl = document.getElementById('wc-ref');
   if (refEl) refEl.innerHTML = '⏳ 重新整理中… Refreshing…';
   try {
+    renderStopSuggestion(pos);
     await loadWatchStatus(listType, posId);
   } finally {
     _watchRefreshInFlight = false;
