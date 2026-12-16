@@ -317,7 +317,7 @@
           "sharesAtPayout": 1100
         }
       ],
-      "trailStop": 2.5,
+      "trailStop": 5,
       "trailHigh": 265.45,
       "watchCriteria": {
         "zoneLow": 189.8,

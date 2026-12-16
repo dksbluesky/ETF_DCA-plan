@@ -133,6 +133,10 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .stat{background:var(--bg);border-radius:8px;padding:9px 12px}
 .stat-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
 .stat-val{font-size:14px;font-weight:600}
+.stop-stat{min-width:0;grid-column:span 2;border:1px solid var(--border)}
+.stop-stat small,.stop-meta,.stop-history{font:11px/1.4 var(--mono);color:var(--muted)}
+.stop-trigger{font:600 11px/1.4 var(--mono);color:var(--red);margin:4px 0}
+.stop-history{margin-top:5px}
 
 /* Watch Criteria */
 .wc-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-bottom:1px solid var(--border)}
@@ -845,13 +849,114 @@ function directCalc(pos) {
   return { totalShares, totalCost, avgCost, val, pnl, pnlPct, divRcvd, realizedPnl, realizedByTxn, totalReturn, totalRetPct, divProj, totalBought };
 }
 
-function trailStopStat(pos) {
-  if (!pos.trailStop) return '';
-  const high = +(pos.trailHigh || pos.currentPrice || 0);
-  const stopPrice = high * (1 - pos.trailStop / 100);
-  const price = +(pos.currentPrice || 0);
-  const hit = price > 0 && price <= stopPrice;
-  return `<div class="stat"${hit ? ' style="background:var(--red-l);border:1px solid var(--red)"' : ''}><div class="stat-lbl">移動停損 Trail Stop</div><div class="stat-val${hit ? ' c-red' : ''}">${hit ? '⚠️ ' : ''}NT$${stopPrice.toFixed(2)}<br><small style="color:var(--muted)">${pos.trailStop}% ∙ 高 ${high ? high.toFixed(2) : '—'}</small></div></div>`;
+const POST_TRIGGER_TRAIL_DEFAULTS = {
+  '006208': { legacyHigh: 265.45, initialHigh: 199.85, provisional: false, note: '2026-12-11 後反彈高點' },
+  '2330': { legacyHigh: 2575, initialHigh: 2080, provisional: false, note: '2026-12-11 後反彈高點' },
+  '00878': { legacyHigh: 35.51, initialHigh: 27.23, provisional: true, note: '2026-12-16 收盤暫定' }
+};
+const STOP_INVALIDATION_FLOORS = { '2330': 1955 };
+
+function fmtStop(n) {
+  return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function trailStopPercent(pos) {
+  return ['006208', '2330', '00878'].includes(pos.ticker) && !pos.trailStopUserSet
+    ? 5 : (+pos.trailStop || 0);
+}
+
+function effectiveTrailHigh(pos) {
+  const rawHigh = +(pos.trailHigh || 0);
+  const preset = POST_TRIGGER_TRAIL_DEFAULTS[pos.ticker];
+  if (preset && !pos.trailResetDate && !pos.trailHighUserSet && rawHigh === preset.legacyHigh) {
+    return { high: preset.initialHigh, provisional: preset.provisional, note: preset.note };
+  }
+  return { high: rawHigh || +(pos.currentPrice || 0), provisional: !!pos.trailProvisional, note: pos.trailProvisional ? '暫定' : '' };
+}
+
+function suggestedStopRange(pos) {
+  const zone = typeof positionManualZone === 'function' ? positionManualZone(pos) : null;
+  if (!zone) return null;
+  const floor = +(pos.watchCriteria?.stopLossManual || 0) || STOP_INVALIDATION_FLOORS[pos.ticker] || 0;
+  if (floor > 0 && zone.low >= floor) return { low: floor, high: zone.low };
+  return null;
+}
+
+function effectiveStop(pos) {
+  const manual = +(pos.watchCriteria?.stopLossManual || 0);
+  const { high, provisional, note } = effectiveTrailHigh(pos);
+  const percent = trailStopPercent(pos);
+  const autoPrice = high > 0 && percent > 0 ? high * (1 - percent / 100) : 0;
+  if (autoPrice > 0 && manual > 0) {
+    if (autoPrice >= manual) {
+      return { price: autoPrice, source: 'Auto Trail', autoPrice, manualFloor: manual, high, percent, provisional, note };
+    }
+    return { price: manual, source: 'Manual Floor', autoPrice, manualFloor: manual, high, percent, provisional, note };
+  }
+  if (autoPrice > 0) return { price: autoPrice, source: 'Auto Trail', autoPrice, manualFloor: 0, high, percent, provisional, note };
+  if (manual > 0) return { price: manual, source: 'Manual Floor', autoPrice: 0, manualFloor: manual, high: 0, percent: 0, provisional: false, note: '' };
+  return null;
+}
+
+function trailStopStat(pos, shares) {
+  if (shares <= 0) return '';
+  const stop = effectiveStop(pos), price = +pos.currentPrice || 0;
+  if (!stop) return '';
+  const distance = price > 0 ? ((price - stop.price) / price * 100).toFixed(2) : '—';
+  const trigger = pos.stopTrigger;
+  const history = pos.stopTriggerHistory || [];
+  const range = suggestedStopRange(pos);
+
+
+  const provTag = stop.provisional ? ` · <span class="c-gold">暫定 Provisional (${stop.note})</span>` : '';
+  const floorTag = stop.manualFloor > 0 && stop.source === 'Auto Trail' ? ` · 手動下限 NT$${fmtStop(stop.manualFloor)}` : '';
+  const rangeTag = range ? `<div class="stop-meta">建議區間 NT$${fmtStop(range.low)}–${fmtStop(range.high)}</div>` : '';
+  return `<div class="stat stop-stat"${trigger ? ' style="border:1px solid var(--red)"' : ''}>
+    <div class="stat-lbl">有效停損 Effective Stop · ${stop.source}${stop.provisional ? ' (暫定)' : ''}</div>
+    <div class="stat-val">NT$${fmtStop(stop.price)} <small>距現價 ${distance}%</small></div>
+    ${stop.high > 0 ? `<div class="stop-meta">高點 NT$${fmtStop(stop.high)} · ${stop.percent}%${floorTag}${provTag}</div>` : ''}
+    ${rangeTag}
+    ${trigger ? `<div class="stop-trigger">已觸發失效 · 收盤 NT$${fmtStop(trigger.price)} · ${trigger.date}</div>` : ''}
+    <button class="btn btn-outline btn-xs" onclick="resetTrailStop('${pos.id}')">重設追蹤 Reset</button>
+    ${history.length ? `<details class="stop-history"><summary>觸發紀錄 ${history.length}</summary>${history.map(e => `<div>${e.date} · 收盤 NT$${fmtStop(e.price)} · ${e.source} NT$${fmtStop(e.stop)}</div>`).join('')}</details>` : ''}
+  </div>`;
+}
+
+function updateTrailFromQuote(pos, quote) {
+  const shares = (pos.entries ? dcaCalc(pos) : directCalc(pos)).totalShares;
+  if (shares <= 0) return false;
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date());
+  const quoteDate = /^\d{4}-\d{2}-\d{2}/.test(quote.marketDate || '') ? quote.marketDate.slice(0, 10) : today;
+  const currentHigh = effectiveTrailHigh(pos).high;
+  const high = pos.trailResetDate === quoteDate ? +quote.price : Math.max(+quote.price || 0, +quote.high || 0);
+  let changed = false;
+  if (high > currentHigh) {
+    pos.trailHigh = high;
+    pos.trailHighUserSet = true;
+    pos.trailProvisional = false;
+    changed = true;
+  }
+  const stop = effectiveStop(pos);
+  if (quote.state === 'CLOSED' && quote.officialClose > 0 && stop && quote.officialClose < stop.price && !pos.stopTrigger) {
+    const trigger = { date: quoteDate, price: quote.officialClose, stop: stop.price, source: stop.source };
+    pos.stopTrigger = trigger;
+    pos.stopTriggerHistory = [...(pos.stopTriggerHistory || []), trigger];
+    changed = true;
+  }
+  if (changed) { S.dirty = true; persistLocal(); }
+  return changed;
+}
+
+function resetTrailStop(posId) {
+  const pos = [...S.data.dca, ...S.data.direct].find(p => p.id === posId);
+  if (!pos || !confirm(`${pos.ticker}：從目前價格 NT$${(+pos.currentPrice || 0).toFixed(2)} 重設追蹤高點？觸發紀錄會保留。`)) return;
+  pos.trailHigh = +pos.currentPrice || 0;
+  pos.trailHighUserSet = true;
+  pos.trailProvisional = false;
+  pos.trailResetDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei' }).format(new Date());
+  pos.stopTrigger = null;
+  S.dirty = true;
+  renderAll();
 }
 
 function totals() {
@@ -1138,6 +1243,7 @@ function renderMonitor() {
         <div><span class="monitor-metric-label">未實現 P&amp;L</span><span class="monitor-metric-value ${pnlCls(calc.pnl)}">${fmt(calc.pnl)}</span></div>
         <div><span class="monitor-metric-label">總報酬 TOTAL</span><span class="monitor-metric-value ${pnlCls(calc.totalReturn)}">${fmt(calc.totalReturn)}</span></div>
         <div><span class="monitor-metric-label">成交量 VOLUME</span><span class="monitor-metric-value">${q?.tradeVol != null ? fmtN(q.tradeVol) + ' 張' : '—'}</span></div>
+        ${(() => { const st = effectiveStop(pos); if (!st) return ''; const dist = price > 0 ? ((price - st.price) / price * 100).toFixed(2) : '—'; const rng = suggestedStopRange(pos); return `<div style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:4px"><span class="monitor-metric-label">有效停損 STOP · ${st.source}${st.provisional ? ' · 暫定 Provisional' : ''}</span><span class="monitor-metric-value">NT$${fmtStop(st.price)} <small style="color:var(--muted)">(距 ${dist}%${st.high > 0 ? ` · 高 ${fmtStop(st.high)} · ${st.percent}%` : ''}${st.manualFloor > 0 && st.source === 'Auto Trail' ? ` · 下限 ${fmtStop(st.manualFloor)}` : ''}${rng ? ` · 建議 ${fmtStop(rng.low)}–${fmtStop(rng.high)}` : ''})</small></span></div>`; })()}
       </div></article>`;
   }).join('') || '<div class="empty">目前沒有持股</div>';
 }
@@ -1259,7 +1365,7 @@ function dcaCard(pos) {
         <div class="stat"><div class="stat-lbl">月扣 Monthly DCA</div><div class="stat-val c-accent">${fmt(pos.monthlyAmount || 0)}</div></div>
         <div class="stat"><div class="stat-lbl">預計年股利 Proj. Div.</div><div class="stat-val c-gold">${fmt(c.divProj)}</div></div>
         ${pos.dividendTracking ? `<div class="stat"><div class="stat-lbl">已收股利 Div. Rcvd</div><div class="stat-val c-gold">${fmt(c.divRcvd)}</div></div>` : ''}
-        ${trailStopStat(pos)}
+        ${trailStopStat(pos, c.totalShares)}
       </div>
       <div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">待確認扣款 Upcoming Entries</div>
       <div class="upcoming-list">${uHTML}</div>
@@ -1347,7 +1453,7 @@ function directCard(pos) {
         <div class="stat"><div class="stat-lbl">總報酬 Total Return</div><div class="stat-val ${pnlCls(c.totalReturn)}">${fmt(c.totalReturn)}<br><small>${pct(c.totalRetPct)}</small></div></div>
         ${pos.dividendTracking ? `<div class="stat"><div class="stat-lbl">已收股利 Div. Rcvd</div><div class="stat-val c-gold">${fmt(c.divRcvd)}</div></div>` : ''}
         ${pos.annualYield ? `<div class="stat"><div class="stat-lbl">預計年股利 Proj. Div.</div><div class="stat-val c-gold">${fmt(c.divProj)}</div></div>` : ''}
-        ${trailStopStat(pos)}
+        ${trailStopStat(pos, c.totalShares)}
       </div>
       <div class="coll-toggle" onclick="togColl('h-dir-${pos.id}')">
         <span>📋 交易記錄 Transactions (${txns.length})</span>
@@ -1443,7 +1549,7 @@ function updPrice(type, id, val) {
   if (pos) {
     const price = parseFloat(val) || 0;
     pos.currentPrice = price;
-    if (pos.trailStop && price > 0 && price > (pos.trailHigh || 0)) pos.trailHigh = price;
+    if (trailStopPercent(pos) && price > 0 && price > effectiveTrailHigh(pos).high) { pos.trailHigh = price; pos.trailHighUserSet = true; pos.trailProvisional = false; }
     S.dirty = true;
     if (type === 'dca') renderDCA(); else renderDirect();
     renderDashboard();
@@ -1525,7 +1631,7 @@ function openModal(type, ctx) {
         <div class="form-group"><label class="form-label">年殖利率 Annual Yield (%)</label><input class="form-input" id="f-yield" type="number" step="0.01" value="${p?.annualYield||''}"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">移動停損 Trail Stop (%) <span style="font-weight:400;color:var(--muted);font-size:10px">(選填)</span></label><input class="form-input" id="f-trail" type="number" step="0.1" min="0" max="50" value="${p?.trailStop ?? 10}" placeholder="e.g. 10"></div>
+        <div class="form-group"><label class="form-label">移動停損 Trail Stop (%) <span style="font-weight:400;color:var(--muted);font-size:10px">(選填)</span></label><input class="form-input" id="f-trail" type="number" step="0.1" min="0" max="50" value="${p ? trailStopPercent(p) : 10}" placeholder="e.g. 5" oninput="this.dataset.edited='true'"></div>
         <div class="form-group"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;margin-bottom:4px">
@@ -1550,7 +1656,7 @@ function openModal(type, ctx) {
         <div class="form-group"><label class="form-label">年殖利率 Annual Yield (%) <span class="c-muted">(選填)</span></label><input class="form-input" id="f-yield" type="number" step="0.01" value="${p?.annualYield||''}"></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">移動停損 Trail Stop (%) <span style="font-weight:400;color:var(--muted);font-size:10px">(選填)</span></label><input class="form-input" id="f-trail" type="number" step="0.1" min="0" max="50" value="${p?.trailStop ?? 10}" placeholder="e.g. 10"></div>
+        <div class="form-group"><label class="form-label">移動停損 Trail Stop (%) <span style="font-weight:400;color:var(--muted);font-size:10px">(選填)</span></label><input class="form-input" id="f-trail" type="number" step="0.1" min="0" max="50" value="${p ? trailStopPercent(p) : 10}" placeholder="e.g. 5" oninput="this.dataset.edited='true'"></div>
         <div class="form-group"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;margin-bottom:4px">
@@ -1820,7 +1926,8 @@ function openModal(type, ctx) {
             <option value="trail"${(!wc.stopLossMode || wc.stopLossMode === 'trail') ? ' selected' : ''}>移動停損價 Use Trail Stop${pos.trailStop ? '' : ' (未設定 not set)'}</option>
             <option value="manual"${wc.stopLossMode === 'manual' ? ' selected' : ''}>手動輸入 Manual</option>
           </select>
-          <input class="form-input" id="wc-stopmanual" type="number" step="0.01" placeholder="NT$" value="${wc.stopLossManual ?? ''}" style="margin-top:6px;${wc.stopLossMode === 'manual' ? '' : 'display:none'}" oninput="onWatchFieldInput('${listType}','${posId}')">
+          <input class="form-input" id="wc-stopmanual" type="number" step="0.01" placeholder="NT$ · 清空即返回 Auto Trail" value="${wc.stopLossManual ?? ''}" style="margin-top:6px;${wc.stopLossMode === 'manual' || +wc.stopLossManual > 0 ? '' : 'display:none'}" oninput="onWatchFieldInput('${listType}','${posId}')">
+          <div id="wc-stop-suggestion" class="stop-meta" style="margin-top:4px">建議區間計算中…</div>
         </div>
         <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Market Level Settings</summary>
           <div style="margin-top:10px"><label class="form-label">Market Level Timeframe</label>
@@ -1906,13 +2013,13 @@ function autoDivTotal() {
 function saveDCA(type, ctx) {
   const ticker = gv('f-ticker').toUpperCase();
   if (!ticker) { toast('請輸入代碼 Ticker required', 'err'); return; }
-  const trailStop = gf('f-trail') || null;
+  const trailStop = type === 'add-dca' && !document.getElementById('f-trail')?.dataset.edited && ['006208', '2330', '00878'].includes(ticker) ? 5 : gf('f-trail') || null;
   if (type === 'add-dca') {
     const currentPrice = gf('f-price');
-    S.data.dca.push({ id: uuid(), ticker, name: gv('f-name'), type: gv('f-type'), deductionDay: parseInt(gv('f-day')) || 15, monthlyAmount: gf('f-monthly'), currentPrice, annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailHigh: trailStop ? currentPrice : null, entries: [], dividends: [] });
+    S.data.dca.push({ id: uuid(), ticker, name: gv('f-name'), type: gv('f-type'), deductionDay: parseInt(gv('f-day')) || 15, monthlyAmount: gf('f-monthly'), currentPrice, annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailStopUserSet: true, trailHigh: trailStop ? currentPrice : null, entries: [], dividends: [] });
   } else {
     const p = S.data.dca.find(x => x.id === ctx);
-    if (p) Object.assign(p, { ticker, name: gv('f-name'), type: gv('f-type'), deductionDay: parseInt(gv('f-day')) || 15, monthlyAmount: gf('f-monthly'), currentPrice: gf('f-price'), annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailHigh: trailStop ? Math.max(p.trailHigh || 0, gf('f-price')) : null });
+    if (p) Object.assign(p, { ticker, name: gv('f-name'), type: gv('f-type'), deductionDay: parseInt(gv('f-day')) || 15, monthlyAmount: gf('f-monthly'), currentPrice: gf('f-price'), annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailStopUserSet: true, trailHigh: trailStop ? Math.max(p.trailHigh || 0, gf('f-price')) : null });
   }
   S.dirty = true; closeModal(); renderAll(); toast('已儲存 Saved', 'ok');
 }
@@ -1920,13 +2027,13 @@ function saveDCA(type, ctx) {
 function saveDirect(type, ctx) {
   const ticker = gv('f-ticker').toUpperCase();
   if (!ticker) { toast('請輸入代碼 Ticker required', 'err'); return; }
-  const trailStop = gf('f-trail') || null;
+  const trailStop = type === 'add-direct' && !document.getElementById('f-trail')?.dataset.edited && ['006208', '2330', '00878'].includes(ticker) ? 5 : gf('f-trail') || null;
   if (type === 'add-direct') {
     const currentPrice = gf('f-price');
-    S.data.direct.push({ id: uuid(), ticker, name: gv('f-name'), type: gv('f-type'), currentPrice, annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailHigh: trailStop ? currentPrice : null, transactions: [], dividends: [] });
+    S.data.direct.push({ id: uuid(), ticker, name: gv('f-name'), type: gv('f-type'), currentPrice, annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailStopUserSet: true, trailHigh: trailStop ? currentPrice : null, transactions: [], dividends: [] });
   } else {
     const p = S.data.direct.find(x => x.id === ctx);
-    if (p) Object.assign(p, { ticker, name: gv('f-name'), type: gv('f-type'), currentPrice: gf('f-price'), annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailHigh: trailStop ? Math.max(p.trailHigh || 0, gf('f-price')) : null });
+    if (p) Object.assign(p, { ticker, name: gv('f-name'), type: gv('f-type'), currentPrice: gf('f-price'), annualYield: gf('f-yield'), dividendTracking: gc('f-divtrack'), trailStop, trailStopUserSet: true, trailHigh: trailStop ? Math.max(p.trailHigh || 0, gf('f-price')) : null });
   }
   S.dirty = true; closeModal(); renderAll(); toast('已儲存 Saved', 'ok');
 }
@@ -1999,6 +2106,8 @@ function saveDiv(editId) {
 // ── Modal price fetch helpers ──────────────────────────────────────────────
 function autoFetchOnTicker() {
   const t = gv('f-ticker').toUpperCase();
+  const trail = document.getElementById('f-trail');
+  if (trail && !trail.dataset.edited && !S.mCtx) trail.value = ['006208', '2330', '00878'].includes(t) ? 5 : 10;
   if (t.length >= 4) fetchPriceIntoModal(t);
 }
 
@@ -2064,7 +2173,7 @@ async function fetchLivePrice(ticker) {
 
     const tradeVol = d.total?.tradeVolume ?? null; // in 張 (整股 only, matches broker)
     const officialClose = isClose ? (d.closePrice ?? d.lastPrice ?? price) : null;
-    return { price, officialClose, state: isClose ? 'CLOSED' : 'REGULAR', source: 'Fugle', open, high, low, prev, vwap, tradeVol };
+    return { price, officialClose, state: isClose ? 'CLOSED' : 'REGULAR', source: 'Fugle', open, high, low, prev, vwap, tradeVol, marketDate: d.date || null };
   }
   console.log('Fugle response (no price found):', JSON.stringify(d));
   throw new Error(`${ticker}: 查無報價`);
@@ -3197,6 +3306,7 @@ async function loadWatchStatus(listType, posId) {
     // value, leaving very little room left for the leg-tracker to stabilize on a tighter window.
     const candles = await fetchDailyCandlesLite(pos.ticker, 130);
     _watchCandles = candles; _watchMarketCandles = null; _watchPos = pos; _watchListType = listType; _watchPosId = posId;
+    renderStopSuggestion(pos);
     const def = detectWatchDefaults(candles);
     await recalculateMarketLevelSuggestions(listType, posId, true);
     const zlEl = document.getElementById('wc-zonelow'), zhEl = document.getElementById('wc-zonehigh'), vtEl = document.getElementById('wc-volth');
@@ -3223,17 +3333,32 @@ async function loadWatchStatus(listType, posId) {
 
 function onWatchStopModeChange(listType, posId) {
   const manualInput = document.getElementById('wc-stopmanual');
-  if (manualInput) manualInput.style.display = gv('wc-stopmode') === 'manual' ? '' : 'none';
+  if (manualInput) {
+    if (gv('wc-stopmode') !== 'manual') manualInput.value = '';
+    manualInput.style.display = gv('wc-stopmode') === 'manual' ? '' : 'none';
+  }
   onWatchFieldInput(listType, posId);
 }
 
-// Persist every field edit immediately (mirrors how other inputs in this app commit on
+function renderStopSuggestion(pos) {
+  const el = document.getElementById('wc-stop-suggestion');
+  if (!el) return;
+  const range = suggestedStopRange(pos);
+  el.textContent = range
+    ? `建議區間：NT$${fmtStop(range.low)}–${fmtStop(range.high)}（失效/手動下限至 Active Zone 下緣；僅參考，不會自動套用）`
+    : '無 Active Zone，僅使用 Auto Trail 自動追蹤停損（不顯示建議區間）';
+}
+
+// Persist every field edit immediately
 // change) so closing the modal any way — ✕, click-outside, or the Save button — keeps the
 // user's last typed values instead of losing them back to auto-detected suggestions.
 
 function onWatchFieldInput(listType, posId) {
   persistWatchCriteria(listType, posId);
   renderActiveWatchZone();
+  const pos = (listType === 'dca' ? S.data.dca : S.data.direct).find(p => p.id === posId);
+  if (pos) renderStopSuggestion(pos);
+  if (listType === 'dca') renderDCA(); else renderDirect();
   recomputeWatchStatus();
 }
 
@@ -3271,7 +3396,7 @@ function persistWatchCriteria(listType, posId) {
     manualZoneLow: zoneMode === 'manual' ? zoneLow : (previous.manualZoneLow ?? null),
     manualZoneHigh: zoneMode === 'manual' ? zoneHigh : (previous.manualZoneHigh ?? null),
     volThreshold: gf('wc-volth') || null,
-    stopLossMode: gv('wc-stopmode') || 'trail',
+    stopLossMode: gf('wc-stopmanual') > 0 ? 'manual' : 'trail',
     stopLossManual: gf('wc-stopmanual') || null,
     starterExecuted
   };
@@ -3558,7 +3683,6 @@ function recomputeWatchStatus() {
   if (!statusEl || !_watchCandles || !_watchPos) return;
   const candles = _watchCandles, pos = _watchPos;
   const zoneLow = gf('wc-zonelow'), zoneHigh = gf('wc-zonehigh'), volThreshold = gf('wc-volth');
-  const stopMode = gv('wc-stopmode');
   const today = candles[candles.length - 1];
   const quoteState = _watchQuote?.state ?? null;
   const isIntraday = quoteState === 'REGULAR';
@@ -3710,9 +3834,8 @@ function recomputeWatchStatus() {
 `;
  const c4text = isUnconfirmedSession ? c4IntradayText : c4OfficialText;
 
-  let stopPrice = null;
-  if (stopMode === 'manual') stopPrice = gf('wc-stopmanual') || null;
-  else if (pos.trailStop && pos.trailHigh) stopPrice = pos.trailHigh * (1 - pos.trailStop / 100);
+  const manualInput = gf('wc-stopmanual') || 0;
+  const stopPrice = effectiveStop({ ...pos, watchCriteria: { ...(pos.watchCriteria || {}), stopLossManual: manualInput || null } })?.price ?? null;
 
   // Left-Side Starter base authorization. TAR / OBI / VWAP / spread execution
   // risk remains owned by TAR-OBI and does not become a confirmed entry signal here.
@@ -4133,7 +4256,7 @@ async function refreshPrice(type, id) {
     const q = await fetchLivePrice(pos.ticker);
     pos.currentPrice = q.price;
     S.quoteCache[pos.ticker] = q;
-    if (pos.trailStop && q.price > (pos.trailHigh || 0)) pos.trailHigh = q.price;
+    updateTrailFromQuote(pos, q);
     if (input) input.value = q.price;
     S.dirty = true;
     renderDashboard();
@@ -4166,7 +4289,7 @@ async function refreshAllPrices() {
       const q = await fetchLivePrice(pos.ticker);
       pos.currentPrice = q.price;
       S.quoteCache[pos.ticker] = q;
-      if (pos.trailStop && q.price > (pos.trailHigh || 0)) pos.trailHigh = q.price;
+      updateTrailFromQuote(pos, q);
       const input = document.getElementById(`price-${type}-${pos.id}`);
       if (input) input.value = q.price;
       ok++;
