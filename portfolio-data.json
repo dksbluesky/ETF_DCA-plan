@@ -604,6 +604,15 @@
           "costPerShare": 2230,
           "totalCost": 66900,
           "notes": ""
+        },
+        {
+          "id": "f5bfd2a0-2377-424c-a735-2aca65765346",
+          "type": "sell",
+          "date": "2026-12-17",
+          "shares": 20,
+          "costPerShare": 2380,
+          "totalCost": 47600,
+          "notes": ""
         }
       ],
       "dividends": [],
