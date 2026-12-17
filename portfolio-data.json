@@ -610,8 +610,8 @@
           "type": "sell",
           "date": "2026-12-17",
           "shares": 20,
-          "costPerShare": 2380,
-          "totalCost": 47600,
+          "costPerShare": 2080,
+          "totalCost": 41600,
           "notes": ""
         }
       ],
