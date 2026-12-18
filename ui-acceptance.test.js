@@ -241,6 +241,19 @@ async function main() {
           });
           return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
         }
+        if (url.includes('api.fugle.tw') && url.includes('/intraday/candles/')) {
+          const base = url.includes('/00878') ? 26.79 : url.includes('/2330') ? 2000 : 191.4;
+          const step = base > 500 ? 5 : base > 100 ? 0.35 : 0.08;
+          const data = Array.from({ length: 18 }, (_, i) => {
+            const o = base + ((i % 4) - 1.5) * step;
+            const c = i === 17 ? base : o + (i % 2 === 0 ? step * 0.8 : -step * 0.6);
+            return {
+              date: '2026-12-18T' + String(9 + Math.floor((i * 5) / 60)).padStart(2, '0') + ':' + String((i * 5) % 60).padStart(2, '0') + ':00.000+08:00',
+              open: o, high: Math.max(o, c) + step * 0.6, low: Math.min(o, c) - step * 0.5, close: c, volume: 120
+            };
+          });
+          return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
+        }
         if (url.includes('api.fugle.tw') && url.includes('/intraday/quote/')) {
           const price = url.endsWith('/00878') ? 26.79 : url.endsWith('/2330') ? 2000 : 191.4;
           return Promise.resolve(new Response(JSON.stringify({ lastPrice: price, referencePrice: url.endsWith('/006208') ? 190.4 : price,
@@ -280,6 +293,7 @@ async function main() {
       const real = await fetch('portfolio-data.json', { cache: 'no-store' }).then(r => r.json());
       S.data = real;
       renderAll();
+      await loadMonitorSparks();
     })()`);
     for (const width of [390, 834, 1440]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width === 390 });
@@ -313,10 +327,17 @@ async function main() {
       const mon = await evaluate(`(() => ({
         scroll: document.documentElement.scrollWidth > innerWidth,
         monCols: new Set([...document.querySelectorAll('#monitor-positions .monitor-row')].map(el => Math.round(el.getBoundingClientRect().left))).size,
-        monText: document.getElementById('monitor-positions').textContent
+        monText: document.getElementById('monitor-positions').textContent,
+        candleRects: document.querySelectorAll('#monitor-positions .monitor-5m-plot rect').length,
+        cardsWith5M: document.querySelectorAll('#monitor-positions .monitor-5m-badge').length
       }))()`);
       assert.equal(mon.scroll, false);
       assert.equal(mon.monCols, width === 1440 ? 3 : width === 834 ? 2 : 1);
+      assert.equal(mon.cardsWith5M, 3);
+      assert.ok(mon.candleRects >= 30, 'Monitor cards must render 5M OHLC candlesticks');
+      assert.match(mon.monText, /5M/);
+      assert.match(mon.monText, /H \d/);
+      assert.match(mon.monText, /L \d/);
       assert.equal(mon.monText.includes('Suggested'), false, 'Monitor cards must not show Suggested');
       assert.equal(mon.monText.includes('Floor'), false, 'Monitor cards must not show Floor');
       assert.match(mon.monText, /EFFECTIVE STOP · AUTO TRAIL/);
@@ -626,6 +647,19 @@ async function main() {
           const data = Array.from({ length: 65 }, (_, i) => {
             const date = new Date(Date.now() - (64 - i) * 86400000).toISOString().slice(0, 10);
             return { date, open: 190.5, high: 193, low: 189.5, close: 191.4, volume: 2100000 };
+          });
+          return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
+        }
+        if (url.includes('api.fugle.tw') && url.includes('/intraday/candles/')) {
+          const base = url.includes('/00878') ? 26.79 : url.includes('/2330') ? 2000 : 191.4;
+          const step = base > 500 ? 5 : base > 100 ? 0.35 : 0.08;
+          const data = Array.from({ length: 18 }, (_, i) => {
+            const o = base + ((i % 4) - 1.5) * step;
+            const c = i === 17 ? base : o + (i % 2 === 0 ? step * 0.8 : -step * 0.6);
+            return {
+              date: '2026-12-18T' + String(9 + Math.floor((i * 5) / 60)).padStart(2, '0') + ':' + String((i * 5) % 60).padStart(2, '0') + ':00.000+08:00',
+              open: o, high: Math.max(o, c) + step * 0.6, low: Math.min(o, c) - step * 0.5, close: c, volume: 120
+            };
           });
           return Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }));
         }
