@@ -235,7 +235,7 @@ tr:hover td{background:var(--bg)}
 /* Chart popup */
 .chart-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1100;align-items:center;justify-content:center;padding:16px}
 .chart-overlay.open{display:flex}
-.chart-modal{background:var(--surface);border:1px solid var(--border);border-radius:4px;width:100%;max-width:800px;max-height:calc(100vh - 32px);box-shadow:0 24px 80px rgba(0,0,0,.45);overflow-y:auto}
+.chart-modal{background:var(--surface);border:1px solid var(--border);border-radius:4px;width:min(1200px,100%);max-height:calc(100dvh - 32px);box-shadow:0 24px 80px rgba(0,0,0,.45);overflow-y:auto;overflow-x:hidden}
 .jay-poc-panel{padding:10px 18px;border-top:1px solid var(--border);display:grid;gap:5px;background:var(--surface2)}
 .jay-poc-conclusion{font-size:16px;font-weight:700;line-height:1.35}
 .jay-poc-conclusion.triggered{color:#2f855a}.jay-poc-conclusion.forming{color:#b7791f}.jay-poc-conclusion.wait{color:var(--muted)}
@@ -255,6 +255,8 @@ tr:hover td{background:var(--bg)}
 .chart-zone-band{position:absolute;pointer-events:none;background:rgba(56,189,248,.22);border-top:2px solid rgba(56,189,248,.95);border-bottom:2px solid rgba(56,189,248,.95);z-index:3}
 .chart-price-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .chart-price-tag{position:absolute;padding:1px 6px;border-radius:4px;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%);border:1px solid;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.chart-technical-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.chart-technical-label{position:absolute;padding:1px 4px;border-radius:3px;color:#fff;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%)}
 #chart-indicator-legend,#chart-signal-explanation{display:none}
 
 /* Toast */
@@ -448,6 +450,7 @@ tr:hover td{background:var(--bg)}
     <div class="chart-layer-controls">
       <button class="tf-btn" id="chart-indicator-toggle" aria-pressed="false" onclick="toggleChartIndicators()">均線 / VWAP</button>
       <button class="tf-btn" id="chart-signal-toggle" aria-pressed="false" onclick="toggleChartSignals()">H/L 訊號</button>
+      <button class="tf-btn" id="chart-technical-toggle" aria-pressed="false" onclick="toggleChartTechnical()">Technical</button>
     </div>
     <div class="chart-levels" id="chart-levels">正在讀取 Zone 與報價…</div>
     <div id="chart-indicator-legend" style="padding:3px 18px;font-size:11px;gap:14px;background:var(--surface2);border-bottom:1px solid var(--border)">
@@ -456,7 +459,7 @@ tr:hover td{background:var(--bg)}
       <span id="legend-ema50" style="color:#48bb78;font-weight:600;display:none">— EMA50 <span id="leg-e50" style="font-weight:400">—</span></span>
       <span style="color:#f6ad55;font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
-    <div class="chart-body"><div id="chart-container" style="height:340px"></div></div>
+    <div class="chart-body"><div id="chart-container" style="height:min(510px, max(160px, calc(100dvh - 220px)))"></div></div>
     <button class="btn btn-ghost" id="jay-poc-toggle" aria-expanded="false" onclick="toggleChartPoc()">顯示 POC 分析</button>
     <div id="jay-poc-panel" class="jay-poc-panel" aria-live="polite" style="display:none">POC 分析載入中…</div>
     <div id="chart-signal-explanation" style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
@@ -4432,7 +4435,14 @@ function drawCurrentCandle(el, q) {
 let _lwChart = null, _lwSeries = null, _chartTicker = null;
 let _biasEmaLen = 50, _chartDays = 90, _jayChartRequest = 0;
 let _chartPocOpen = false, _chartPocLines = [], _chartDecisionLines = [], _chartPocResult = null, _chartPocReference = null;
-let _chartContextPromise = null, _chartIndicatorsOn = false, _chartSignalsOn = false, _chartLayers = null;
+let _chartContextPromise = null, _chartIndicatorsOn = false, _chartSignalsOn = false, _chartTechnicalOn = false, _chartLayers = null;
+
+function toggleChartTechnical() {
+  _chartTechnicalOn = !_chartTechnicalOn;
+  document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
+  _chartLayers?.technicalLayer && (_chartLayers.technicalLayer.style.display = _chartTechnicalOn ? 'block' : 'none');
+  if (_chartTechnicalOn) _chartLayers?.positionTechnical?.();
+}
 
 async function loadChartPortfolioContext(ticker) {
   let response;
@@ -4665,6 +4675,7 @@ function openChartModal(ticker, name) {
   _chartLayers = null;
   document.getElementById('chart-indicator-toggle').setAttribute('aria-pressed', 'false');
   document.getElementById('chart-signal-toggle').setAttribute('aria-pressed', 'false');
+  document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
   document.getElementById('chart-indicator-legend').style.display = 'none';
   document.getElementById('chart-bias-controls').style.display = 'none';
   document.getElementById('chart-signal-explanation').style.display = 'none';
@@ -4822,7 +4833,7 @@ async function loadCandleChart(ticker, days) {
     container.innerHTML = '';
     _lwChart = LightweightCharts.createChart(container, {
       width: container.clientWidth,
-      height: 340,
+      height: container.clientHeight,
       layout: { background: { color: '#12161f' }, textColor: '#94a1b3' },
       grid: { vertLines: { color: '#27303e' }, horzLines: { color: '#27303e' } },
       rightPriceScale: { borderColor: '#27303e' },
@@ -4902,6 +4913,64 @@ async function loadCandleChart(ticker, days) {
     resetLayer.style.display = _chartSignalsOn ? 'block' : 'none';
     container.appendChild(resetLayer);
     _chartLayers = { indicators: [ema5Series, ema20Series, ema50Series, vwapSeries].filter(Boolean), markers: hlMarkers, resetLayer };
+    const technicalLayer = document.createElement('div');
+    technicalLayer.className = 'chart-technical-layer';
+    technicalLayer.style.display = _chartTechnicalOn ? 'block' : 'none';
+    container.appendChild(technicalLayer);
+    const technicalBars = completedBars.slice(-60);
+    const highs = [], lows = [];
+    for (let i = 2; i < technicalBars.length - 2; i++) {
+      const bar = technicalBars[i];
+      if ([1, 2].every(n => bar.high >= technicalBars[i-n].high && bar.high >= technicalBars[i+n].high)) highs.push(bar);
+      if ([1, 2].every(n => bar.low <= technicalBars[i-n].low && bar.low <= technicalBars[i+n].low)) lows.push(bar);
+    }
+    const latestClose = completedBars.at(-1)?.close;
+    const resistanceLow = [...highs].reverse().find(c => c.high > latestClose);
+    const resistanceHigh = resistanceLow && [...highs].reverse().find(c => c.high > resistanceLow.high);
+    const support = [...lows].sort((a, b) => a.low - b.low).slice(0, 2);
+    const positionTechnical = () => {
+      if (!_chartTechnicalOn || !_lwChart || !_lwSeries) return;
+      technicalLayer.replaceChildren();
+      const width = _lwChart.timeScale().width(), height = _lwChart.paneSize().height;
+      const addLabel = (value, x, y, color, right = false) => {
+        const tag = document.createElement('span');
+        tag.className = 'chart-technical-label'; tag.textContent = value; tag.style.background = color;
+        technicalLayer.appendChild(tag);
+        tag.style.left = `${Math.max(2, Math.min(width - tag.offsetWidth - 2, right ? width - tag.offsetWidth - 4 : x))}px`;
+        tag.style.top = `${Math.max(9, Math.min(height - 9, y))}px`;
+      };
+      const addBand = (a, b, tint, label, color) => {
+        const y1 = _lwSeries.priceToCoordinate(a), y2 = _lwSeries.priceToCoordinate(b);
+        if (y1 == null || y2 == null) return false;
+        const top = Math.max(0, Math.min(y1, y2)), bottom = Math.min(height, Math.max(y1, y2));
+        if (bottom <= top) return false;
+        const band = document.createElement('div');
+        band.style.cssText = `position:absolute;left:0;top:${top}px;width:${width}px;height:${bottom-top}px;background:${tint}`;
+        technicalLayer.appendChild(band);
+        addLabel(`${label} ${a.toFixed(2)}-${b.toFixed(2)}`, width, (top + bottom) / 2, color, true);
+        return true;
+      };
+      let missing = false;
+      if (highs.length >= 2) {
+        const start = highs[highs.length - 2], end = highs[highs.length - 1];
+        const x1 = _lwChart.timeScale().timeToCoordinate(start.time), x2 = _lwChart.timeScale().timeToCoordinate(end.time);
+        const y1 = _lwSeries.priceToCoordinate(start.high), y2 = _lwSeries.priceToCoordinate(end.high);
+        if ([x1, x2, y1, y2].every(Number.isFinite) && x2 > x1) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('width', width); svg.setAttribute('height', height);
+          svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          for (const [key, value] of Object.entries({ x1, y1, x2: width, y2: y1 + (y2-y1)*(width-x1)/(x2-x1), stroke: '#d69e2e', 'stroke-width': 2 })) line.setAttribute(key, value);
+          svg.appendChild(line); technicalLayer.appendChild(svg);
+          addLabel('Trend Line', x1, y1 - 12, '#a66a0a');
+        } else missing = true;
+      } else missing = true;
+      if (!resistanceHigh || !addBand(resistanceLow.high, resistanceHigh.high, 'rgba(229,62,62,.18)', 'Resistance', '#9b2929')) missing = true;
+      if (support.length < 2 || !addBand(support[0].low, support[1].low, 'rgba(20,184,166,.18)', 'Support', '#0d766e')) missing = true;
+      if (missing) addLabel('Technical: insufficient data', 8, height - 12, '#475569');
+    };
+    _chartLayers.technicalLayer = technicalLayer;
+    _chartLayers.positionTechnical = positionTechnical;
     const resetBadges = visibleHLSignals.filter(s => s.hReset || s.lReset).map(signal => {
       const badge = document.createElement('span');
       const bullish = signal.hReset;
@@ -5007,10 +5076,11 @@ async function loadCandleChart(ticker, days) {
     _lwChart.timeScale().fitContent();
     positionZoneBand();
     positionLabels();
-    _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionLabels(); });
-    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionLabels(); });
-    setTimeout(() => { if (_lwChart) { positionResetBadges(); positionZoneBand(); positionLabels(); } }, 60);
-    requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); });
+    positionTechnical();
+    _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
+    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
+    setTimeout(() => { if (_lwChart) { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); } }, 60);
+    requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
 
     const updLeg = (id, pt, arr) => { const el = document.getElementById(id); if (el) el.textContent = pt ? pt.value.toFixed(2) : (arr.length ? arr[arr.length-1].value.toFixed(2) : '—'); };
     _lwChart.subscribeCrosshairMove(param => {
@@ -5035,8 +5105,8 @@ async function loadCandleChart(ticker, days) {
     // Responsive resize
     const ro = new ResizeObserver(() => {
       if (_lwChart) {
-        _lwChart.applyOptions({ width: container.clientWidth });
-        requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); });
+        _lwChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+        requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
       }
     });
     ro.observe(container);

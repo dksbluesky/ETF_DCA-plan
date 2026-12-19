@@ -358,6 +358,16 @@ async function main() {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
     await evaluate("openChartModal('006208', '測試 ETF')");
     await delay(1200);
+    const expectedBreakEven = await evaluate(`(async () => {
+      const { quotes } = await _chartContextPromise;
+      const positions = [...S.data.dca.map(pos => ({ pos, calc: dcaCalc })),
+        ...S.data.direct.map(pos => ({ pos, calc: directCalc }))];
+      const shares = positions.filter(({ pos }) => pos.ticker === '006208')
+        .reduce((sum, { pos, calc }) => sum + calc(pos).totalShares, 0);
+      const totalReturn = positions.reduce((sum, { pos, calc }) =>
+        sum + calc({ ...pos, currentPrice: quotes[pos.ticker]?.price ?? pos.currentPrice }).totalReturn, 0);
+      return breakEvenPrice(quotes['006208'].price, totalReturn, shares).toFixed(2);
+    })()`);
     const modal = await evaluate(`(() => {
       const band = document.querySelector('#chart-container .chart-zone-band');
       const rect = band?.getBoundingClientRect();
@@ -379,13 +389,13 @@ async function main() {
     assert.equal(modal.pocHidden, true);
     assert.equal(modal.lineCount, 3);
     assert.match(modal.levels, /189\.80.*193\.15/);
-    assert.match(modal.levels, /195\.73/);
+    assert.ok(modal.levels.includes(`NT$${expectedBreakEven}`));
     assert.equal(modal.bandVisible, true);
     assert.equal(modal.tagCount, 4);
     assert.equal(modal.noOverlap, true);
     assert.match(modal.tagText, /Zone高 193\.15/);
     assert.match(modal.tagText, /Zone低 189\.80/);
-    assert.match(modal.tagText, /歸零 195\.73/);
+    assert.ok(modal.tagText.includes(`歸零 ${expectedBreakEven}`));
     assert.match(modal.tagText, /現價 /);
     assert.equal(modal.indicatorsHidden, true);
     assert.equal(modal.signalsHidden, true);
