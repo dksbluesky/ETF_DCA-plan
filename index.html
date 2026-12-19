@@ -4932,13 +4932,15 @@ async function loadCandleChart(ticker, days) {
       if (!_chartTechnicalOn || !_lwChart || !_lwSeries) return;
       technicalLayer.replaceChildren();
       const width = _lwChart.timeScale().width(), height = _lwChart.paneSize().height;
-      const addLabel = (value, x, y, color, right = false) => {
+      const addLabel = (value, x, y, color) => {
         const tag = document.createElement('span');
         tag.className = 'chart-technical-label'; tag.textContent = value; tag.style.background = color;
         technicalLayer.appendChild(tag);
-        tag.style.left = `${Math.max(2, Math.min(width - tag.offsetWidth - 2, right ? width - tag.offsetWidth - 4 : x))}px`;
+        tag.style.left = `${Math.max(2, Math.min(width - tag.offsetWidth - 2, x))}px`;
         tag.style.top = `${Math.max(9, Math.min(height - 9, y))}px`;
+        return tag;
       };
+      const bandLabels = [];
       const addBand = (a, b, tint, label, color) => {
         const y1 = _lwSeries.priceToCoordinate(a), y2 = _lwSeries.priceToCoordinate(b);
         if (y1 == null || y2 == null) return false;
@@ -4947,10 +4949,11 @@ async function loadCandleChart(ticker, days) {
         const band = document.createElement('div');
         band.style.cssText = `position:absolute;left:0;top:${top}px;width:${width}px;height:${bottom-top}px;background:${tint}`;
         technicalLayer.appendChild(band);
-        addLabel(`${label} ${a.toFixed(2)}-${b.toFixed(2)}`, width, (top + bottom) / 2, color, true);
+        bandLabels.push(addLabel(`${label} ${a.toFixed(2)}-${b.toFixed(2)}`, 4, (top + bottom) / 2, color));
         return true;
       };
       let missing = false;
+      let trend = null;
       if (highs.length >= 2) {
         const start = highs[highs.length - 2], end = highs[highs.length - 1];
         const x1 = _lwChart.timeScale().timeToCoordinate(start.time), x2 = _lwChart.timeScale().timeToCoordinate(end.time);
@@ -4962,11 +4965,23 @@ async function loadCandleChart(ticker, days) {
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
           for (const [key, value] of Object.entries({ x1, y1, x2: width, y2: y1 + (y2-y1)*(width-x1)/(x2-x1), stroke: '#d69e2e', 'stroke-width': 2 })) line.setAttribute(key, value);
           svg.appendChild(line); technicalLayer.appendChild(svg);
-          addLabel('Trend Line', x1, y1 - 12, '#a66a0a');
+          trend = { x1, y1, slope: (y2 - y1) / (x2 - x1) };
         } else missing = true;
       } else missing = true;
       if (!resistanceHigh || !addBand(resistanceLow.high, resistanceHigh.high, 'rgba(229,62,62,.18)', 'Resistance', '#9b2929')) missing = true;
       if (support.length < 2 || !addBand(support[0].low, support[1].low, 'rgba(20,184,166,.18)', 'Support', '#0d766e')) missing = true;
+      if (trend) {
+        const tag = addLabel('Trend Line', Math.max(4, trend.x1), trend.y1 - 12, '#a66a0a');
+        const collides = () => bandLabels.some(label => {
+          const a = tag.getBoundingClientRect(), b = label.getBoundingClientRect();
+          return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        });
+        while (collides() && parseFloat(tag.style.left) + tag.offsetWidth + 8 < width - tag.offsetWidth) {
+          const x = parseFloat(tag.style.left) + tag.offsetWidth + 8;
+          tag.style.left = `${x}px`;
+          tag.style.top = `${Math.max(9, Math.min(height - 9, trend.y1 + trend.slope * (x - trend.x1) - 12))}px`;
+        }
+      }
       if (missing) addLabel('Technical: insufficient data', 8, height - 12, '#475569');
     };
     _chartLayers.technicalLayer = technicalLayer;
