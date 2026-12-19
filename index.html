@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#4299e1">
+<script>try{if(localStorage.getItem('etf_theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -23,6 +24,7 @@
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
+  color-scheme:dark;
   --bg:#0b0e14;--surface:#12161f;--surface2:#171d27;--border:#27303e;
   --text:#e5eaf2;--muted:#94a1b3;
   --accent:#5da9ff;--accent-l:#16283b;
@@ -31,7 +33,27 @@
   --gold:#dfb45f;--gold-l:#302719;
   --purple:#a691ec;--purple-l:#29233e;
   --teal:#49bcb0;
+  --chart-grid:#27303e;--chart-text:#94a1b3;--chart-background:#12161f;
+  --chart-axis:#27303e;--chart-donut-border:#12161f;
+  --zone-band:rgba(56,189,248,.22);--zone-edge:rgba(56,189,248,.95);
+  --zone-line:#38bdf8;--zero-line:#a691ec;--poc-line:#f6ad55;--poc-reference:#94a3b8;
+  --ema5:#d69e2e;--ema20:#805ad5;--ema50:#48bb78;--trend-line:#d69e2e;
   --mono:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;
+}
+[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f6fa;--surface:#fff;--surface2:#f8fafc;--border:#d7e0ee;
+  --text:#14213a;--muted:#64748f;
+  --accent:#1769c2;--accent-l:#e8f2ff;
+  --green:#0a8a4a;--green-l:#e6f6ed;
+  --red:#d92d20;--red-l:#fff0ee;
+  --gold:#946200;--gold-l:#fff5db;
+  --purple:#7254bc;--purple-l:#f1ecff;--teal:#087f78;
+  --chart-grid:#d7e0ee;--chart-text:#64748f;--chart-background:#fff;
+  --chart-axis:#c5d1e1;--chart-donut-border:#fff;
+  --zone-band:rgba(23,105,194,.14);--zone-edge:rgba(23,105,194,.8);
+  --zone-line:#087ea4;--zero-line:#7254bc;--poc-line:#a65e00;--poc-reference:#52647d;
+  --ema5:#946200;--ema20:#7254bc;--ema50:#0a8a4a;--trend-line:#946200;
 }
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:14px;min-height:100vh}
 
@@ -252,7 +274,7 @@ tr:hover td{background:var(--bg)}
 .chart-layer-controls{display:flex;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border)}
 .chart-levels{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 12px;font:11px var(--mono);color:var(--muted);border-bottom:1px solid var(--border)}
 .chart-levels b{color:var(--text)}
-.chart-zone-band{position:absolute;pointer-events:none;background:rgba(56,189,248,.22);border-top:2px solid rgba(56,189,248,.95);border-bottom:2px solid rgba(56,189,248,.95);z-index:3}
+.chart-zone-band{position:absolute;pointer-events:none;background:var(--zone-band);border-top:2px solid var(--zone-edge);border-bottom:2px solid var(--zone-edge);z-index:3}
 .chart-price-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .chart-price-tag{position:absolute;padding:1px 6px;border-radius:4px;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%);border:1px solid;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .chart-technical-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
@@ -282,10 +304,12 @@ tr:hover td{background:var(--bg)}
   <div><h1>📊 投資組合追蹤 <span>Portfolio Tracker</span></h1></div>
   <div class="header-actions">
     <span class="sync-status" id="sync-status">—</span>
+    <button class="btn btn-outline btn-sm" id="theme-toggle" type="button" onclick="toggleTheme()">Light</button>
     <button class="btn btn-primary btn-sm" onclick="saveData()">💾 Save 儲存</button>
     <button class="btn btn-outline btn-sm" onclick="syncConfirm()">↺ Sync 同步</button>
   </div>
 </header>
+<script>document.getElementById('theme-toggle').textContent=document.documentElement.dataset.theme==='light'?'Dark':'Light'</script>
 
 <div class="main">
   <div class="tabs">
@@ -454,10 +478,10 @@ tr:hover td{background:var(--bg)}
     </div>
     <div class="chart-levels" id="chart-levels">正在讀取 Zone 與報價…</div>
     <div id="chart-indicator-legend" style="padding:3px 18px;font-size:11px;gap:14px;background:var(--surface2);border-bottom:1px solid var(--border)">
-      <span style="color:#d69e2e;font-weight:600">— EMA5 <span id="leg-e5" style="font-weight:400">—</span></span>
-      <span style="color:#805ad5;font-weight:600">— EMA20 <span id="leg-e20" style="font-weight:400">—</span></span>
-      <span id="legend-ema50" style="color:#48bb78;font-weight:600;display:none">— EMA50 <span id="leg-e50" style="font-weight:400">—</span></span>
-      <span style="color:#f6ad55;font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
+      <span style="color:var(--ema5);font-weight:600">— EMA5 <span id="leg-e5" style="font-weight:400">—</span></span>
+      <span style="color:var(--ema20);font-weight:600">— EMA20 <span id="leg-e20" style="font-weight:400">—</span></span>
+      <span id="legend-ema50" style="color:var(--ema50);font-weight:600;display:none">— EMA50 <span id="leg-e50" style="font-weight:400">—</span></span>
+      <span style="color:var(--poc-line);font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
     <div class="chart-body"><div id="chart-container" style="height:min(510px, max(160px, calc(100dvh - 220px)))"></div></div>
     <button class="btn btn-ghost" id="jay-poc-toggle" aria-expanded="false" onclick="toggleChartPoc()">顯示 POC 分析</button>
@@ -485,6 +509,29 @@ const S = {
   activeTab: 'dashboard',
   mCtx: null
 };
+
+const themeColor = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const candleChartTheme = () => ({
+  layout: { background: { color: themeColor('--chart-background') }, textColor: themeColor('--chart-text') },
+  grid: { vertLines: { color: themeColor('--chart-grid') }, horzLines: { color: themeColor('--chart-grid') } },
+  rightPriceScale: { borderColor: themeColor('--chart-axis') },
+  timeScale: { borderColor: themeColor('--chart-axis') }
+});
+function toggleTheme() {
+  const light = document.documentElement.dataset.theme !== 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  try { localStorage.setItem('etf_theme', light ? 'light' : 'dark'); } catch { /* Theme still applies for this session. */ }
+  document.getElementById('theme-toggle').textContent = light ? 'Dark' : 'Light';
+  renderCharts();
+  if (_lwChart) {
+    _lwChart.applyOptions(candleChartTheme());
+    const indicatorColors = _biasEmaLen === 50 ? ['--ema5', '--ema20', '--ema50', '--poc-line'] : ['--ema5', '--ema20', '--poc-line'];
+    _chartLayers?.indicators.forEach((series, i) => series.applyOptions({ color: themeColor(indicatorColors[i]) }));
+    _chartDecisionLines.forEach(line => line.applyOptions({ color: themeColor(line.options().title?.startsWith('歸零') ? '--zero-line' : '--zone-line') }));
+    updateChartPocLines();
+    _chartLayers?.positionTechnical?.();
+  }
+}
 
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
   const r = Math.random() * 16 | 0;
@@ -1018,8 +1065,8 @@ const COLORS = ['#4299e1','#38a169','#d69e2e','#805ad5','#319795','#e53e3e','#66
 function killChart(k) { if (S.charts[k]) { S.charts[k].destroy(); delete S.charts[k]; } }
 
 function renderCharts() {
-  Chart.defaults.color = '#94a1b3';
-  Chart.defaults.borderColor = '#27303e';
+  Chart.defaults.color = themeColor('--chart-text');
+  Chart.defaults.borderColor = themeColor('--chart-grid');
   ['alloc','pnl','line','div'].forEach(killChart);
   const all = [...S.data.dca.map(p => ({ ...dcaCalc(p), ticker: p.ticker })),
                ...S.data.direct.map(p => ({ ...directCalc(p), ticker: p.ticker }))];
@@ -1031,7 +1078,7 @@ function renderCharts() {
   if (c1 && al.length) {
     S.charts.alloc = new Chart(c1, {
       type: 'doughnut',
-      data: { labels: al.map(p => p.ticker), datasets: [{ data: al.map(p => p.val), backgroundColor: al.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 2, borderColor: '#12161f' }] },
+      data: { labels: al.map(p => p.ticker), datasets: [{ data: al.map(p => p.val), backgroundColor: al.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 2, borderColor: themeColor('--chart-donut-border') }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { font: { size: 11 }, padding: 10, boxWidth: 12 } } } }
     });
   }
@@ -1046,7 +1093,7 @@ function renderCharts() {
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
-        scales: { y: { grid: { color: '#27303e' }, ticks: { font: { size: 10 }, callback: v => v >= 0 ? '+NT$' + (v/1000).toFixed(0) + 'K' : '-NT$' + Math.abs(v/1000).toFixed(0) + 'K' } }, x: { grid: { display: false }, ticks: { font: { size: 11 } } } }
+        scales: { y: { grid: { color: themeColor('--chart-grid') }, ticks: { font: { size: 10 }, callback: v => v >= 0 ? '+NT$' + (v/1000).toFixed(0) + 'K' : '-NT$' + Math.abs(v/1000).toFixed(0) + 'K' } }, x: { grid: { display: false }, ticks: { font: { size: 11 } } } }
       }
     });
   }
@@ -1065,12 +1112,12 @@ function renderCharts() {
       document.getElementById('chart-line-note').textContent = `最新累計 ${fmt(datasets.reduce((sum, d) => sum + d.data.at(-1).y, 0))}`;
       S.charts.line = new Chart(c3, {
         type: 'line', data: { datasets },
-        options: { responsive: true, maintainAspectRatio: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }, plugins: { legend: { labels: { font: { size: 11 }, boxWidth: 12 } } }, scales: { x: { type: 'category', grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 7 } }, y: { grid: { color: '#27303e' }, ticks: { font: { size: 10 }, callback: v => 'NT$' + (v/1000).toFixed(0) + 'K' } } } }
+        options: { responsive: true, maintainAspectRatio: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }, plugins: { legend: { labels: { font: { size: 11 }, boxWidth: 12 } } }, scales: { x: { type: 'category', grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 7 } }, y: { grid: { color: themeColor('--chart-grid') }, ticks: { font: { size: 10 }, callback: v => 'NT$' + (v/1000).toFixed(0) + 'K' } } } }
     });
     } else {
       document.getElementById('chart-line-note').textContent = '';
       const ctx = c3.getContext('2d');
-      ctx.fillStyle = '#94a1b3'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
+      ctx.fillStyle = themeColor('--chart-text'); ctx.font = '12px system-ui'; ctx.textAlign = 'center';
       ctx.fillText('確認定期定額後顯示 Confirm DCA entries to see chart', c3.offsetWidth / 2 || 200, 110);
     }
   }
@@ -1098,14 +1145,14 @@ function renderCharts() {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { labels: { font: { size: 11 }, boxWidth: 12 } } },
         scales: {
-          y: { stacked: true, grid: { color: '#27303e' }, ticks: { font: { size: 10 }, callback: v => 'NT$' + v.toLocaleString() } },
+          y: { stacked: true, grid: { color: themeColor('--chart-grid') }, ticks: { font: { size: 10 }, callback: v => 'NT$' + v.toLocaleString() } },
           x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10 } } }
         }
       }
     });
   } else if (c4) {
     const ctx = c4.getContext('2d');
-    ctx.fillStyle = '#94a1b3'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
+    ctx.fillStyle = themeColor('--chart-text'); ctx.font = '12px system-ui'; ctx.textAlign = 'center';
     ctx.fillText('新增股利記錄後顯示 Add dividend entries to see chart', c4.offsetWidth / 2 || 200, 110);
   }
 }
@@ -4498,13 +4545,13 @@ function updateChartPocLines() {
     const r = _chartPocResult;
     if (r?.pocLow != null && r?.pocHigh != null) {
       for (const [price, edge] of [[r.pocLow, '下緣'], [r.pocHigh, '上緣']]) {
-        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: '#f6ad55', lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `POC ${edge}` }));
+        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `POC ${edge}` }));
       }
     }
     const ref = _chartPocReference;
     if (ref?.pocLow != null && ref?.pocHigh != null) {
       for (const [price, edge] of [[ref.pocLow, '下緣'], [ref.pocHigh, '上緣']]) {
-        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: '#94a3b8', lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `參考 POC ${edge}` }));
+        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-reference'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `參考 POC ${edge}` }));
       }
     }
   }
@@ -4831,13 +4878,12 @@ async function loadCandleChart(ticker, days) {
     if (!candles.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; return; }
 
     container.innerHTML = '';
+    const chartTheme = candleChartTheme();
     _lwChart = LightweightCharts.createChart(container, {
       width: container.clientWidth,
       height: container.clientHeight,
-      layout: { background: { color: '#12161f' }, textColor: '#94a1b3' },
-      grid: { vertLines: { color: '#27303e' }, horzLines: { color: '#27303e' } },
-      rightPriceScale: { borderColor: '#27303e' },
-      timeScale: { borderColor: '#27303e', timeVisible: false, fixLeftEdge: true, fixRightEdge: true },
+      ...chartTheme,
+      timeScale: { ...chartTheme.timeScale, timeVisible: false, fixLeftEdge: true, fixRightEdge: true },
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal }
     });
 
@@ -4849,9 +4895,9 @@ async function loadCandleChart(ticker, days) {
     _lwSeries.setData(candles);
     const zone = context?.zone;
     if (zone) for (const [price, edge] of [[zone.low, '下緣'], [zone.high, '上緣']])
-      _chartDecisionLines.push(_lwSeries.createPriceLine({ price, color: '#38bdf8', lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `Active Zone ${edge}` }));
+      _chartDecisionLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--zone-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `Active Zone ${edge}` }));
     if (ticker === '006208' && context?.zero != null)
-      _chartDecisionLines.push(_lwSeries.createPriceLine({ price: context.zero, color: '#a691ec', lineWidth: 2, lineStyle: 0, axisLabelVisible: false, title: '歸零線（未扣費用）' }));
+      _chartDecisionLines.push(_lwSeries.createPriceLine({ price: context.zero, color: themeColor('--zero-line'), lineWidth: 2, lineStyle: 0, axisLabelVisible: false, title: '歸零線（未扣費用）' }));
     updateChartPocLines();
   requestAnimationFrame(() => { _chartLayers?.positionZoneBand?.(); _chartLayers?.positionLabels?.(); });
 
@@ -4865,8 +4911,8 @@ async function loadCandleChart(ticker, days) {
     // EMA 5 & 20 — computed on full warm-up dataset, then trimmed to display window
     const e5Data  = calcEMA(allCandles, 5).filter(p => p.time >= displayFrom);
     const e20Data = calcEMA(allCandles, 20).filter(p => p.time >= displayFrom);
-    const ema5Series  = _lwChart.addLineSeries({ color: '#d69e2e', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
-    const ema20Series = _lwChart.addLineSeries({ color: '#805ad5', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
+    const ema5Series  = _lwChart.addLineSeries({ color: themeColor('--ema5'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
+    const ema20Series = _lwChart.addLineSeries({ color: themeColor('--ema20'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
     ema5Series.setData(e5Data);
     ema20Series.setData(e20Data);
 
@@ -4875,7 +4921,7 @@ async function loadCandleChart(ticker, days) {
     const ema50LegEl = document.getElementById('legend-ema50');
     if (_biasEmaLen === 50) {
       e50Data = calcEMA(allCandles, 50).filter(p => p.time >= displayFrom);
-      ema50Series = _lwChart.addLineSeries({ color: '#48bb78', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
+      ema50Series = _lwChart.addLineSeries({ color: themeColor('--ema50'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
       ema50Series.setData(e50Data);
       if (ema50LegEl) ema50LegEl.style.display = '';
     } else {
@@ -4885,7 +4931,7 @@ async function loadCandleChart(ticker, days) {
     // Anchored VWAP — calculated from first candle of the display window
     const vwapData = calcVWAP(candles);
     const vwapSeries = _lwChart.addLineSeries({
-      color: '#f6ad55', lineWidth: 1.5, lineStyle: 2,  // 2 = Dashed
+      color: themeColor('--poc-line'), lineWidth: 1.5, lineStyle: 2,  // 2 = Dashed
       priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn
     });
     vwapSeries.setData(vwapData);
@@ -4976,7 +5022,7 @@ async function loadCandleChart(ticker, days) {
           svg.setAttribute('width', width); svg.setAttribute('height', height);
           svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          for (const [key, value] of Object.entries({ x1, y1, x2: width, y2: y1 + (y2-y1)*(width-x1)/(x2-x1), stroke: '#d69e2e', 'stroke-width': 2 })) line.setAttribute(key, value);
+          for (const [key, value] of Object.entries({ x1, y1, x2: width, y2: y1 + (y2-y1)*(width-x1)/(x2-x1), stroke: themeColor('--trend-line'), 'stroke-width': 2 })) line.setAttribute(key, value);
           svg.appendChild(line); technicalLayer.appendChild(svg);
           trend = { x1, y1, slope: (y2 - y1) / (x2 - x1) };
         } else missing = true;
