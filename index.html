@@ -4925,9 +4925,22 @@ async function loadCandleChart(ticker, days) {
       if ([1, 2].every(n => bar.low <= technicalBars[i-n].low && bar.low <= technicalBars[i+n].low)) lows.push(bar);
     }
     const latestClose = completedBars.at(-1)?.close;
-    const resistanceLow = [...highs].reverse().find(c => c.high > latestClose);
-    const resistanceHigh = resistanceLow && [...highs].reverse().find(c => c.high > resistanceLow.high);
-    const support = [...lows].sort((a, b) => a.low - b.low).slice(0, 2);
+    const resistanceAnchor = [...highs].reverse().find(c => c.high > latestClose)?.high;
+    const resistanceCandidate = resistanceAnchor != null
+      ? Math.max(...highs.map(c => c.high).filter(high => high < resistanceAnchor && high >= resistanceAnchor * 0.97), -Infinity)
+      : null;
+    const resistanceLow = resistanceAnchor != null
+      ? Math.max(Number.isFinite(resistanceCandidate) ? resistanceCandidate : resistanceAnchor * 0.985,
+        resistanceAnchor - latestClose * 0.03)
+      : null;
+    const supportAnchor = [...lows].reverse().find(c => c.low < latestClose)?.low;
+    const supportCandidate = supportAnchor != null
+      ? Math.min(...lows.map(c => c.low).filter(low => low > supportAnchor && low <= supportAnchor * 1.03), Infinity)
+      : null;
+    const supportHigh = supportAnchor != null
+      ? Math.min(Number.isFinite(supportCandidate) ? supportCandidate : supportAnchor * 1.015,
+        supportAnchor + latestClose * 0.03)
+      : null;
     const positionTechnical = () => {
       if (!_chartTechnicalOn || !_lwChart || !_lwSeries) return;
       technicalLayer.replaceChildren();
@@ -4968,8 +4981,8 @@ async function loadCandleChart(ticker, days) {
           trend = { x1, y1, slope: (y2 - y1) / (x2 - x1) };
         } else missing = true;
       } else missing = true;
-      if (!resistanceHigh || !addBand(resistanceLow.high, resistanceHigh.high, 'rgba(229,62,62,.18)', 'Resistance', '#9b2929')) missing = true;
-      if (support.length < 2 || !addBand(support[0].low, support[1].low, 'rgba(20,184,166,.18)', 'Support', '#0d766e')) missing = true;
+      if (resistanceAnchor == null || !addBand(resistanceLow, resistanceAnchor, 'rgba(229,62,62,.18)', 'Resistance', '#9b2929')) missing = true;
+      if (supportAnchor == null || !addBand(supportAnchor, supportHigh, 'rgba(20,184,166,.18)', 'Support', '#0d766e')) missing = true;
       if (trend) {
         const tag = addLabel('Trend Line', Math.max(4, trend.x1), trend.y1 - 12, '#a66a0a');
         const collides = () => bandLabels.some(label => {
