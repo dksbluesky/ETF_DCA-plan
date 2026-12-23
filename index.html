@@ -464,7 +464,7 @@ tr:hover td{background:var(--bg)}
         <button class="tf-btn" onclick="switchTF(180,this)">6M</button>
         <button class="tf-btn" onclick="switchTF(365,this)">1Y</button>
       </div>
-      <div class="tf-btns" id="chart-bias-controls" style="display:none;margin-left:2px;border-left:1px solid var(--border);padding-left:8px">
+      <div class="tf-btns" id="chart-bias-controls" style="margin-left:2px;border-left:1px solid var(--border);padding-left:8px">
         <button class="tf-btn bias-btn" onclick="switchBias(20,this)" id="bias-btn-20">B:20</button>
         <button class="tf-btn bias-btn active" onclick="switchBias(50,this)" id="bias-btn-50">B:50</button>
       </div>
@@ -4524,7 +4524,6 @@ function toggleChartIndicators() {
   _chartIndicatorsOn = !_chartIndicatorsOn;
   document.getElementById('chart-indicator-toggle').setAttribute('aria-pressed', String(_chartIndicatorsOn));
   document.getElementById('chart-indicator-legend').style.display = _chartIndicatorsOn ? 'flex' : 'none';
-  document.getElementById('chart-bias-controls').style.display = _chartIndicatorsOn ? 'flex' : 'none';
   for (const series of _chartLayers?.indicators || []) series.applyOptions({ visible: _chartIndicatorsOn });
   requestAnimationFrame(() => { _chartLayers?.positionZoneBand?.(); _chartLayers?.positionLabels?.(); });
 }
@@ -4731,7 +4730,6 @@ function openChartModal(ticker, name) {
   document.getElementById('chart-signal-toggle').setAttribute('aria-pressed', 'false');
   document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
   document.getElementById('chart-indicator-legend').style.display = 'none';
-  document.getElementById('chart-bias-controls').style.display = 'none';
   document.getElementById('chart-levels').textContent = '正在讀取 Zone 與報價…';
   document.getElementById('chart-overlay').classList.add('open');
   // Reset TF buttons (1M/3M/6M/1Y) — default to 1M
