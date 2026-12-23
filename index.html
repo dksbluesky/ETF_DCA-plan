@@ -488,9 +488,10 @@ tr:hover td{background:var(--bg)}
     <div id="jay-poc-panel" class="jay-poc-panel" aria-live="polite" style="display:none">POC 分析載入中…</div>
     <div id="chart-signal-explanation" style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
       <div style="font-size:10.5px;color:var(--muted);line-height:1.8">
-        <div>🔴 <b>Bull bias</b> (close &gt; EMA20): track pullback legs (lower high + lower low) → <span style="color:#00bcd4">H1</span> on first recovery, <span style="color:#38a169">H2</span> on second</div>
-        <div>🟢 <b>Bear bias</b> (close &lt; EMA20): track rally legs (higher low + higher high) → <span style="color:#ed8936">L1</span> on first resumption, <span style="color:#e53e3e">L2</span> on second</div>
-        <div>🔄 <b>H Reset / L Reset</b> marks a new trend high/low and resets the leg count</div>
+        <div>🔴 <b>Bull bias</b> (close &gt; <span class="chart-bias-ema-label">EMA50</span>): track pullback legs (lower high + lower low) → <span style="color:#00bcd4">H1</span> on first recovery, <span style="color:#38a169">H2</span> on second</div>
+        <div>🟢 <b>Bear bias</b> (close &lt; <span class="chart-bias-ema-label">EMA50</span>): track rally legs (higher low + higher high) → <span style="color:#ed8936">L1</span> on first resumption, <span style="color:#e53e3e">L2</span> on second</div>
+        <div>🔄 <b>Bias Flip Reset</b>: entering Bull or Bear bias resets the leg count and starts a new trend high/low baseline; no reset badge is displayed for the bias flip itself.</div>
+        <div>🔄 <b>H Reset / L Reset</b>: a new trend high/low within the same bias resets the leg count and displays a reset badge.</div>
         <div>⚡ <b>H1/H2</b> marks bullish recovery; <b>L1/L2</b> marks bearish resumption</div>
       </div>
     </div>
@@ -4703,9 +4704,16 @@ function calcHLSignals(candles, emaLen = 20, strongOnly = false) {
   return signals;
 }
 
+function updateChartBiasExplanation() {
+  document.querySelectorAll("#chart-signal-explanation .chart-bias-ema-label").forEach(el => {
+    el.textContent = `EMA${_biasEmaLen}`;
+  });
+}
+
 function openChartModal(ticker, name) {
   _chartTicker = ticker;
   _biasEmaLen = 50;
+  updateChartBiasExplanation();
   _chartDays = 30;
   document.getElementById('chart-hd-title').textContent = `${ticker}  ${name || ''}`;
   document.getElementById('chart-ohlcv').textContent = '滑鼠移至K線查看詳情 Hover for OHLCV details';
@@ -4754,6 +4762,7 @@ function switchTF(days, btn) {
 
 function switchBias(len, btn) {
   _biasEmaLen = len;
+  updateChartBiasExplanation();
   document.querySelectorAll('.bias-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   loadCandleChart(_chartTicker, _chartDays);
