@@ -279,7 +279,7 @@ tr:hover td{background:var(--bg)}
 .chart-price-tag{position:absolute;padding:1px 6px;border-radius:4px;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%);border:1px solid;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .chart-technical-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .chart-technical-label{position:absolute;padding:1px 4px;border-radius:3px;color:#fff;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%)}
-#chart-indicator-legend,#chart-signal-explanation{display:none}
+#chart-indicator-legend{display:none}
 
 /* Toast */
 .toast{position:fixed;bottom:20px;right:20px;background:var(--text);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;z-index:2000;opacity:0;transition:opacity .3s;pointer-events:none}
@@ -4531,7 +4531,6 @@ function toggleChartIndicators() {
 function toggleChartSignals() {
   _chartSignalsOn = !_chartSignalsOn;
   document.getElementById('chart-signal-toggle').setAttribute('aria-pressed', String(_chartSignalsOn));
-  document.getElementById('chart-signal-explanation').style.display = _chartSignalsOn ? 'block' : 'none';
   if (_lwSeries && _chartLayers) _lwSeries.setMarkers(_chartSignalsOn ? _chartLayers.markers : []);
   if (_chartLayers?.resetLayer) _chartLayers.resetLayer.style.display = _chartSignalsOn ? 'block' : 'none';
   requestAnimationFrame(() => { _chartLayers?.positionZoneBand?.(); _chartLayers?.positionLabels?.(); });
@@ -4725,7 +4724,6 @@ function openChartModal(ticker, name) {
   document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
   document.getElementById('chart-indicator-legend').style.display = 'none';
   document.getElementById('chart-bias-controls').style.display = 'none';
-  document.getElementById('chart-signal-explanation').style.display = 'none';
   document.getElementById('chart-levels').textContent = '正在讀取 Zone 與報價…';
   document.getElementById('chart-overlay').classList.add('open');
   // Reset TF buttons (1M/3M/6M/1Y) — default to 1M
