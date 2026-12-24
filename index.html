@@ -11,11 +11,9 @@
 <title>💰投資組合追蹤 · Portfolio Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-<script src="decision-journal.js"></script>
-<script src="review-journal.js"></script>
 <script src="execution-bridge-cloud.js"></script>
 <script src="execution-bridge-monitor.js?v=949310c"></script>
-<script src="execution-bridge.js"></script>
+<script src="execution-bridge.js?v=retire-journal-20261224"></script>
 <script src="market-context-zone.js"></script>
 <script src="manual-zone-reassessment.js"></script>
 <script src="manual-zone-revision.js"></script>
@@ -2384,21 +2382,36 @@ async function fetchDailyCandlesLite(ticker, days) {
   return candles;
 }
 
-async function fetchJournalOutcomeCandles(ticker, fromDate) {
-  const fugleKey = getFugleKey();
-  if (!fugleKey) throw new Error('Fugle API Key is required to collect outcome checkpoints.');
-  const to = new Date().toISOString().split('T')[0];
-  const r = await fetch(`https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/${encodeURIComponent(ticker)}?timeframe=D&from=${fromDate}&to=${to}`, {
-    headers: { 'X-API-KEY': fugleKey },
-    cache: 'no-store'
-  });
-  if (!r.ok) throw new Error(`Fugle outcome history HTTP ${r.status} for ${ticker}`);
-  const data = await r.json();
-  return (data.data || []).map(candle => ({
-    date: candle.date, open: candle.open, high: candle.high, low: candle.low,
-    close: candle.close, volume: candle.volume ?? null
-  }));
-}
+function calculateEntryWatchGapContext(input) {
+    const finiteNumber = value => { const n = Number(value); return Number.isFinite(n) ? n : null; };
+    const open = finiteNumber(input?.open);
+    const previousClose = finiteNumber(input?.previousClose);
+    if (!(open > 0) || !(previousClose > 0)) return null;
+
+    const difference = open - previousClose;
+    const percent = difference / previousClose * 100;
+    const zoneLow = finiteNumber(input?.activeZone?.low);
+    const zoneHigh = finiteNumber(input?.activeZone?.high);
+    const atr = finiteNumber(input?.atr);
+    let zoneRelation = 'ACTIVE_ZONE_UNAVAILABLE';
+    if (zoneLow !== null && zoneHigh !== null) {
+      zoneRelation = open < zoneLow
+        ? 'BELOW_ACTIVE_ZONE'
+        : open > zoneHigh
+          ? 'ABOVE_ACTIVE_ZONE'
+          : 'INSIDE_ACTIVE_ZONE';
+    }
+
+    return {
+      direction: percent > 0 ? 'GAP_UP' : percent < 0 ? 'GAP_DOWN' : 'FLAT_OPEN',
+      open,
+      previousClose,
+      difference,
+      percent,
+      atrMultiple: atr > 0 ? Math.abs(difference) / atr : null,
+      zoneRelation
+    };
+  }
 
 async function refreshWatchLivePrice(listType, posId) {
   if (_watchRefreshInFlight || !_watchCandles) return;
@@ -4171,7 +4184,7 @@ function recomputeWatchStatus() {
     </div>`;
 
   statusEl.innerHTML = noActiveLongZone
-    ? `<div style="font-weight:700;font-size:13px;margin-bottom:8px">現價 Price NT$${displayedPrice.toFixed(2)}　${today.date}</div>${triggerBlock}<div id="decision-journal"></div><div id="review-journal"></div><div id="execution-bridge"></div>`
+    ? `<div style="font-weight:700;font-size:13px;margin-bottom:8px">現價 Price NT$${displayedPrice.toFixed(2)}　${today.date}</div>${triggerBlock}<div id="execution-bridge"></div>`
     : `
     <div style="font-weight:700;font-size:13px;margin-bottom:8px">現價 Price NT$${displayedPrice.toFixed(2)}　${today.date}</div>
     ${triggerBlock}
@@ -4213,8 +4226,6 @@ function recomputeWatchStatus() {
       </div>
     </div>
     ${bottomSynth}
-    <div id="decision-journal"></div>
-    <div id="review-journal"></div>
     <div id="execution-bridge"></div>
   `;
   const rrDailyAsOf = completedDailyDateForMarketContext(candles);
@@ -4278,44 +4289,38 @@ function recomputeWatchStatus() {
       }
     }
   };
-  const journalManualState = window.ManualZoneReassessment?.normalize(pos.watchCriteria?.manualReassessment) || null;
-  const journalReassessmentSnapshot = journalManualState?.latestSnapshot || null;
-  const journalActiveManualZone = activeZoneSelection.explicitManualZone;
-  const journalAggressiveZone = _watchZoneEngine?.suggestedZones?.aggressive;
-  const journalConservativeZone = _watchZoneEngine?.suggestedZones?.conservative;
+  const snapshotManualState = window.ManualZoneReassessment?.normalize(pos.watchCriteria?.manualReassessment) || null;
+  const snapshotReassessment = snapshotManualState?.latestSnapshot || null;
+  const snapshotActiveManualZone = activeZoneSelection.explicitManualZone;
+  const snapshotAggressiveZone = _watchZoneEngine?.suggestedZones?.aggressive;
+  const snapshotConservativeZone = _watchZoneEngine?.suggestedZones?.conservative;
   watchSnapshot.systemSuggestedZone = {
-    aggressive: { low: journalAggressiveZone?.zoneLow ?? null, high: journalAggressiveZone?.zoneHigh ?? null },
-    conservative: { low: journalConservativeZone?.zoneLow ?? null, high: journalConservativeZone?.zoneHigh ?? null }
+    aggressive: { low: snapshotAggressiveZone?.zoneLow ?? null, high: snapshotAggressiveZone?.zoneHigh ?? null },
+    conservative: { low: snapshotConservativeZone?.zoneLow ?? null, high: snapshotConservativeZone?.zoneHigh ?? null }
   };
-  watchSnapshot.manualDraft = journalManualState?.manualDraft || null;
-  watchSnapshot.activeManualZone = journalActiveManualZone ? {
-    low: journalActiveManualZone.low,
-    high: journalActiveManualZone.high,
+  watchSnapshot.manualDraft = snapshotManualState?.manualDraft || null;
+  watchSnapshot.activeManualZone = snapshotActiveManualZone ? {
+    low: snapshotActiveManualZone.low,
+    high: snapshotActiveManualZone.high,
     source: 'MANUAL',
-    manualAppliedAt: journalActiveManualZone.manualAppliedAt
+    manualAppliedAt: snapshotActiveManualZone.manualAppliedAt
   } : null;
   watchSnapshot.manualReassessment = {
-    completedDailyDate: journalReassessmentSnapshot?.tradingDate || null,
-    completedClose: journalReassessmentSnapshot?.closingPrice ?? null,
-    suggestedZoneLow: journalReassessmentSnapshot?.suggestedZoneLow ?? null,
-    suggestedZoneHigh: journalReassessmentSnapshot?.suggestedZoneHigh ?? null,
-    result: journalReassessmentSnapshot?.result || null,
-    counter: journalManualState?.counter ?? null,
-    threshold: journalManualState?.threshold ?? null,
-    ready: journalManualState ? (getMarketLevelTimeframe() === 'daily' && journalManualState.counter >= journalManualState.threshold) : null,
+    completedDailyDate: snapshotReassessment?.tradingDate || null,
+    completedClose: snapshotReassessment?.closingPrice ?? null,
+    suggestedZoneLow: snapshotReassessment?.suggestedZoneLow ?? null,
+    suggestedZoneHigh: snapshotReassessment?.suggestedZoneHigh ?? null,
+    result: snapshotReassessment?.result || null,
+    counter: snapshotManualState?.counter ?? null,
+    threshold: snapshotManualState?.threshold ?? null,
+    ready: snapshotManualState ? (getMarketLevelTimeframe() === 'daily' && snapshotManualState.counter >= snapshotManualState.threshold) : null,
     resetState: null,
     resetAt: null
   };
-  watchSnapshot.gapContext = window.EtfDcaDecisionJournal?.calculateGapContext(watchSnapshot) || null;
+  watchSnapshot.gapContext = calculateEntryWatchGapContext(watchSnapshot);
   window._watchSnapshot = watchSnapshot;
   watchSnapshot.activeZoneSource = selectedActiveZoneSource;
   renderCurrentActiveZone(activeZoneSelection, rrDailyContext);
-  window.EtfDcaDecisionJournal?.recordSetupSnapshot(watchSnapshot);
-  window.EtfDcaDecisionJournal?.renderPanel(document.getElementById('decision-journal'), watchSnapshot);
-  window.EtfDcaReviewJournal?.renderControls(document.getElementById('review-journal'), {
-    fetchCandles: fetchJournalOutcomeCandles,
-    toast
-  });
   window.ExecutionBridgeMonitor?.reconcileStoredBridge(watchSnapshot);
   const bridgeContainer = document.getElementById('execution-bridge');
   if (hasValidActiveLongZone) {

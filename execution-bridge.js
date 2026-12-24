@@ -139,7 +139,6 @@
   }  function startBridge(context) {
     if (!canStartForContext(context)) throw new Error('No valid Active Long Zone is available for TAR-OBI monitoring.');
     const bridge = saveBridge(createBridgeObject(context));
-    root.EtfDcaDecisionJournal?.recordBridgeStart?.(context, bridge);
     return bridge;
   }
 
