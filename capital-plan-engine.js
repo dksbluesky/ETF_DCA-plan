@@ -13,9 +13,11 @@
   }
   function sessions(start, months, verifiedCalendar) {
     const end = addMonths(start, months), out = [];
+    const known = verifiedCalendar && new Set(verifiedCalendar.days || verifiedCalendar);
+    const through = verifiedCalendar && (verifiedCalendar.through || verifiedCalendar.at(-1));
     for (let t = +date(start); t < +date(end); t += DAY) {
       const s = iso(new Date(t)), w = new Date(t).getUTCDay();
-      if (verifiedCalendar ? verifiedCalendar.includes(s) : w !== 0 && w !== 6) out.push(s);
+      if (known && s <= through ? known.has(s) : w !== 0 && w !== 6) out.push(s);
     }
     return out;
   }
@@ -23,7 +25,7 @@
   function scenarioSet(ret, depth, timing) {
     const d = clamp(depth, 0, .95);
     return [
-      { id:'selected', label:'選定路徑 Selected', returnTotal:ret, depth:0, timing:clamp(timing, .05, .95) },
+      { id:'selected', label:'選定路徑 Selected', returnTotal:ret, depth:d, timing:clamp(timing, .01, .99) },
       { id:'steady', label:'平穩 Steady', returnTotal:ret, depth:0, timing:.5 },
       ...['early','middle','late'].flatMap((name,i) => [d, clamp(d * 1.5,0,.95)].map((v,j) => ({ id:`${name}-${j}`, label:`${['早','中','晚'][i]}期回落 ${Math.round(v*100)}%`, returnTotal:ret, depth:v, timing:[.2,.5,.8][i] }))),
       { id:'sideways', label:'橫盤 Sideways', returnTotal:0, depth:0, timing:.5 },
@@ -34,7 +36,9 @@
     const endpoint = Math.max(.01, 1 + path.returnTotal), out = [];
     for (let i=0;i<count;i++) {
       const x = count === 1 ? 0 : i/(count-1), width=.2;
-      const notch = path.depth * Math.max(0, 1 - Math.abs(x-path.timing)/width);
+      const t=clamp(path.timing,.01,.99);
+      const envelope=Math.max(0,Math.min(1,x/t,(1-x)/(1-t)));
+      const notch = path.depth * Math.max(0, 1 - Math.abs(x-t)/width) * envelope;
       out.push(reference * Math.exp(Math.log(endpoint)*x) * (1-notch));
     }
     return out;
@@ -53,40 +57,45 @@
     const total=input.budget, deposits=Array(N).fill(0);
     if(funding==='upfront') deposits[0]=total;
     else for(let i=0;i<N;i++) deposits[i]= i===N-1 ? total-total/N*(N-1) : total/N;
-    let cash=0, shares=0, contributed=0, units=0, nav=1, prevValue=0, lastPeriod=-1, bought=false;
-    let prevCash=0, signal=null, interestTotal=0, dividendTotal=0, feesTotal=0;
-    const history=[], timeline=[], navs=[], invested=[];
+    let cash=0, buyingCash=0, shares=0, contributed=0, units=0, nav=1, lastPeriod=-1, bought=false;
+    let signal=null, interestTotal=0, dividendTotal=0, feesTotal=0;
+    const history=[], timeline=[], navs=[];
     for(let i=0;i<dates.length;i++) {
       const p=periods[i], price=px[i], day=dates[i];
+      // Interest belongs to prior cash and accrues before today's external deposit.
+      if(i>0 && input.cashInterest>0) { const elapsed=(+date(day)-+date(dates[i-1]))/DAY; const earned=cash*input.cashInterest*elapsed/365; cash+=earned; interestTotal+=earned; }
       if (p!==lastPeriod) {
         lastPeriod=p; bought=false; signal=null;
-        const deposit=deposits[p]; cash+=deposit; contributed+=deposit;
+        const deposit=deposits[p], tranche=strategy==='lump' ? total : p===N-1 ? total-total/N*(N-1) : total/N;
+        cash+=deposit; contributed+=deposit; buyingCash+=tranche;
         if(deposit) timeline.push({day,period:p+1,type:'deposit',amount:deposit});
         if(i===0) { units=contributed; nav=1; }
         else { const before=shares*price+cash-deposit; units+=deposit/(before/units || 1); }
       }
-      if(i>0 && input.cashInterest>0) { const elapsed=(+date(day)-+date(dates[i-1]))/DAY; const earned=cash*input.cashInterest*elapsed/365; cash+=earned; interestTotal+=earned; }
-      // Synthetic monthly cash dividend: once, on first observed session in each period.
-      if(input.dividendYield>0 && (i===0 || p!==periods[i-1])) {
-        const dividend=shares*price*input.dividendYield/12; cash+=dividend; dividendTotal+=dividend;
-        if(dividend) timeline.push({day,period:p+1,type:'dividend',amount:dividend});
-      }
       const periodEnd=i===dates.length-1 || periods[i+1]!==p;
       const eligible=strategy==='lump' ? i===0 : strategy==='fixed' ? (i===0 || periods[i-1]!==p) : (signal!==null || periodEnd);
       if(eligible && !bought) {
-        let amount=cash, count=Math.max(0,Math.floor(amount/price));
+        // Only released principal and its unused remainder may fund purchases.
+        // Interest and dividends remain cash for both funding paths.
+        let amount=Math.min(cash,buyingCash), count=Math.max(0,Math.floor(amount/price));
         while(count>0 && count*price+fee(count*price,input.feeRate,input.minFee)>amount+1e-8) count--;
         if(count>0) {
           const gross=count*price, charge=fee(gross,input.feeRate,input.minFee);
-          cash-=gross+charge; shares+=count; feesTotal+=charge;
+          cash-=gross+charge; buyingCash-=gross+charge; shares+=count; feesTotal+=charge;
           timeline.push({day,period:p+1,type:'buy',shares:count,price,fee:charge,reason:strategy==='dynamic'?(signal!==null?`前收盤回落 ${Math.round(signal*100)}%`:'期末補買'):''});
         }
         bought=true;
       }
+      // Synthetic monthly dividend entitlement is evaluated after that period's purchase.
+      // A period with no shares has zero entitlement. Dividends remain cash.
+      if(input.dividendYield>0 && periodEnd) {
+        const dividend=shares*price*input.dividendYield/12; cash+=dividend; dividendTotal+=dividend;
+        timeline.push({day,period:p+1,type:'dividend',amount:dividend});
+      }
       const value=shares*price+cash;
       nav=value/units;
       history.push({day,price,cash,shares,contributed,equity:value,nav});
-      navs.push(nav); invested.push(shares*price);
+      navs.push(nav);
       // Only completed closes may create a signal for the next session.
       const hi=Math.max(...px.slice(Math.max(0,i-59),i+1));
       const fall=1-price/hi;
@@ -96,7 +105,7 @@
     const terminal=history[history.length-1], saleGross=shares*terminal.price;
     const exitFee=fee(saleGross,input.exitFeeRate,input.exitMinFee), exitTax=saleGross*input.exitTaxRate;
     const net=terminal.equity-exitFee-exitTax;
-    return {funding,strategy,path,dates,history,timeline,shares,cash,contributed,terminalAssets:net,profit:net-contributed,portfolioMDD:drawdown(navs),investedMDD:drawdown(invested),feesTotal,interestTotal,dividendTotal,exitFee,exitTax,calendarApprox:!calendar};
+    return {funding,strategy,path,dates,history,timeline,shares,cash,contributed,terminalAssets:net,profit:net-contributed,portfolioMDD:drawdown(navs),investedMDD:drawdown(px),feesTotal,interestTotal,dividendTotal,exitFee,exitTax,calendarApprox:!calendar || dates.some(d=>d>calendar.through)};
   }
   function compare(input, calendar) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(input.start) || !(input.budget>0) || !(input.reference>0)) throw Error('Enter positive budget and manual reference price');
@@ -108,8 +117,9 @@
       if(s==='lump' && f==='monthly' && input.months>1) continue;
       const key=`${s}-${f}`;
       results[key]=simulate(input,f,s,selected,calendar);
-      const profits=paths.slice(1).map(p=>simulate(input,f,s,p,calendar).profit).sort((a,b)=>a-b);
-      results[key].range={min:profits[0],median:profits[Math.floor(profits.length/2)],max:profits[profits.length-1]};
+      const profits=paths.map(p=>p.id==='selected'?results[key].profit:simulate(input,f,s,p,calendar).profit).sort((a,b)=>a-b);
+      const mid=Math.floor(profits.length/2);
+      results[key].range={min:profits[0],median:profits.length%2?profits[mid]:(profits[mid-1]+profits[mid])/2,max:profits[profits.length-1]};
     }
     return {paths,results};
   }

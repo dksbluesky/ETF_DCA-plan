@@ -16,3 +16,42 @@ const d=E.simulate({...base,months:1,returnTotal:-.2,depth:0},'upfront','dynamic
 const fallback=E.simulate(base,'monthly','dynamic',E.scenarioSet(0,0,.5)[0]);assert.equal(fallback.timeline.filter(e=>e.type==='buy').length,12);assert.ok(fallback.timeline.filter(e=>e.type==='buy').every(e=>e.reason==='期末補買'));
 assert.equal(E.addMonths('2026-01-31',1),'2026-02-28');
 console.log('Capital Plan focused engine acceptance passed');
+// Reviewed fairness and timing regressions.
+const rising={...base,returnTotal:.24,depth:0,feeRate:0,minFee:0,dividendYield:0,cashInterest:0};
+const selected=E.scenarioSet(rising.returnTotal,0,.5)[0];
+for(const strategy of ['fixed','dynamic']) {
+  const up=E.simulate(rising,'upfront',strategy,selected);
+  const monthly=E.simulate(rising,'monthly',strategy,selected);
+  assert.deepEqual(up.timeline.filter(e=>e.type==='buy').map(e=>[e.day,e.shares]),monthly.timeline.filter(e=>e.type==='buy').map(e=>[e.day,e.shares]));
+  assert.equal(up.timeline.filter(e=>e.type==='buy').length,12);
+  assert.equal(up.shares,monthly.shares);
+}
+const upFixed=E.simulate(rising,'upfront','fixed',selected);
+const upLump=E.simulate(rising,'upfront','lump',selected);
+assert.notEqual(upFixed.shares,upLump.shares);
+assert.ok(upFixed.timeline.filter(e=>e.type==='buy')[0].shares<upLump.timeline.filter(e=>e.type==='buy')[0].shares);
+const falling=E.simulate({...base,months:1,returnTotal:-.2},'monthly','fixed',E.scenarioSet(-.2,0,.5)[0]);
+assert.ok(Math.abs(falling.investedMDD-.2)<1e-12);
+for(const months of [1,12]) {
+  const d=E.simulate({...base,months,dividendYield:.12},'upfront','fixed',E.scenarioSet(0,0,.5)[0]);
+  assert.equal(d.timeline.filter(e=>e.type==='dividend').length,months);
+  assert.ok(d.timeline.filter(e=>e.type==='dividend').every(e=>e.amount>0));
+  assert.equal(d.terminalAssets,base.budget+d.dividendTotal);
+}
+const delayed=E.simulate({...base,months:1,budget:50,reference:100,dividendYield:.12},'upfront','fixed',E.scenarioSet(0,0,.5)[0]);
+assert.equal(delayed.timeline.find(e=>e.type==='dividend').amount,0);
+for(const timing of [.01,.05,.5,.95,.99]) {
+  const shallow=E.prices(200,100,{returnTotal:.2,depth:.1,timing});
+  const deep=E.prices(200,100,{returnTotal:.2,depth:.4,timing});
+  assert.equal(deep[0],100);assert.ok(Math.abs(deep.at(-1)-120)<1e-10);
+  assert.ok(deep.some((v,i)=>v<shallow[i]));
+}
+const interestPrior=E.simulate({...base,months:2,budget:200,reference:1000,cashInterest:.365},'monthly','fixed',E.scenarioSet(0,0,.5)[0]);
+const first=interestPrior.history[0],secondDeposit=interestPrior.timeline.filter(e=>e.type==='deposit')[1];
+assert.equal(first.cash,100);
+assert.ok(secondDeposit.day>first.day);
+const secondDay=interestPrior.history.find(h=>h.day===secondDeposit.day);
+const elapsed=(Date.parse(secondDay.day)-Date.parse(interestPrior.history[interestPrior.history.indexOf(secondDay)-1].day))/86400000;
+assert.ok(Math.abs(secondDay.cash-(interestPrior.history[interestPrior.history.indexOf(secondDay)-1].cash*(1+.365*elapsed/365)+100))<1e-8);
+assert.ok(interestPrior.history.every(h=>Number.isFinite(h.nav)&&h.nav>0));
+console.log('Capital Plan reviewed regressions passed');
