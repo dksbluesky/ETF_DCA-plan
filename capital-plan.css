@@ -14,3 +14,6 @@
 .cp-monthly-input[hidden]{display:none}
 .cp-source{font-size:11px;line-height:1.4;color:var(--muted);margin-top:5px}.cp-source a{color:var(--accent)}.cp-use-latest{border:0;background:transparent;color:var(--accent);cursor:pointer;text-decoration:underline;font:inherit;padding:0}
 .cp-warning{font-size:13px;line-height:1.5;color:var(--text);border-left:3px solid #d99826;padding:5px 9px;background:rgba(217,152,38,.10)}
+.cp-scenario-row{display:grid;grid-template-columns:minmax(180px,1.2fr) repeat(2,minmax(120px,1fr));gap:10px;align-items:end}
+.cp-scenario-row .cp-field{min-width:0}
+@media(max-width:480px){.cp-scenario-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cp-scenario-row .cp-field:first-child{grid-column:1 / -1}}
