@@ -10,3 +10,6 @@
 @media(max-width:480px){.cp-panel{padding:10px}.cp-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cp-result strong{font-size:12px}.cp-columns{gap:5px}.cp-funding button{font-size:12px}}
 
 @media(max-width:480px){.cp-head{margin-bottom:8px}.cp-head h2{font-size:18px}.cp-panel{padding:8px;margin-bottom:8px}.cp-fields{gap:5px}.cp-field{gap:3px}.cp-field input,.cp-field select{padding:6px}.cp-funding{margin:8px 0;gap:5px}.cp-muted,#cp-budget-note{font-size:11px;line-height:1.35;margin-top:5px}.cp-panel details{margin-top:6px}}
+
+.cp-monthly-input[hidden]{display:none}
+.cp-source{font-size:11px;line-height:1.4;color:var(--muted);margin-top:5px}.cp-source a{color:var(--accent)}.cp-use-latest{border:0;background:transparent;color:var(--accent);cursor:pointer;text-decoration:underline;font:inherit;padding:0}
