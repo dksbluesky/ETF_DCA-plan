@@ -19,6 +19,9 @@
 <script src="manual-zone-revision.js"></script>
 <script src="jay-poc.js"></script>
 <script src="jay-poc-display.js"></script>
+<script src="capital-plan-engine.js"></script>
+<script defer src="capital-plan-ui.js"></script>
+<link rel="stylesheet" href="capital-plan.css">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
@@ -315,6 +318,7 @@ tr:hover td{background:var(--bg)}
     <button class="tab-btn" data-tab="monitor" onclick="switchTab('monitor')">📡 即時監控 Monitor</button>
     <button class="tab-btn" data-tab="dca" onclick="switchTab('dca')">📈 定期定額 DCA</button>
     <button class="tab-btn" data-tab="direct" onclick="switchTab('direct')">🛒 直接買入 Direct Buy</button>
+    <button class="tab-btn" data-tab="capital" onclick="switchTab('capital')">🧮 資金規劃 Capital Plan</button>
     <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">⚙️ 設定 Settings</button>
   </div>
 
@@ -366,6 +370,8 @@ tr:hover td{background:var(--bg)}
     </div>
     <div id="direct-list"></div>
   </div>
+
+  <div class="tab-content" id="tab-capital"></div>
 
   <!-- SETTINGS -->
   <div class="tab-content" id="tab-settings">
@@ -1660,6 +1666,7 @@ function switchTab(id) {
   document.querySelector(`.tab-btn[data-tab="${id}"]`).classList.add('active');
   if (id === 'dashboard') setTimeout(() => { renderCharts(); S._chartsDirty = false; }, 50);
   if (id === 'monitor') { renderMonitor(); startMonitorTimer(); }
+  if (id === 'capital' && window.CapitalPlanUI) CapitalPlanUI.render();
 }
 
 function togColl(id) {
