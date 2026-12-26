@@ -22,17 +22,35 @@
     return out;
   }
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-  function scenarioSet(ret, depth, timing) {
+  const finiteOr = (n, fallback) => Number.isFinite(n) ? n : fallback;
+  const fmtPctLabel = n => String(+(n * 100).toFixed(2));
+  function scenarioSet(ret, depth, timing, opts) {
     const d = clamp(depth, 0, .95);
+    const o = opts || {};
+    const downDecline = clamp(finiteOr(o.downDecline, .2), 0, .99);
+    const sidewaysAmplitude = clamp(finiteOr(o.sidewaysAmplitude, .1), 0, .95);
+    const sidewaysCycles = Number.isFinite(o.months) && o.months > 0 ? Math.max(2, Math.round(o.months / 3)) : undefined;
+    const sidewaysLabel = sidewaysAmplitude === 0 ? '橫盤 0%' : `橫盤 ±${fmtPctLabel(sidewaysAmplitude)}%`;
+    const downLabel = downDecline === 0 ? '下行 0%' : `下行 −${fmtPctLabel(downDecline)}%`;
     return [
       { id:'selected', label:'選定路徑 Selected', returnTotal:ret, depth:d, timing:clamp(timing, .01, .99) },
       { id:'steady', label:'平穩 Steady', returnTotal:ret, depth:0, timing:.5 },
       ...['early','middle','late'].flatMap((name,i) => [d, clamp(d * 1.5,0,.95)].map((v,j) => ({ id:`${name}-${j}`, label:`${['早','中','晚'][i]}期回落 ${Math.round(v*100)}%`, returnTotal:ret, depth:v, timing:[.2,.5,.8][i] }))),
-      { id:'sideways', label:'橫盤 Sideways', returnTotal:0, depth:0, timing:.5 },
-      { id:'down', label:'下行 Down', returnTotal:-Math.min(.5, Math.max(.1, d)), depth:0, timing:.5 }
+      { id:'sideways', label:sidewaysLabel, returnTotal:0, depth:0, timing:.5, mode:'sideways', amplitude:sidewaysAmplitude, cycles:sidewaysCycles },
+      { id:'down', label:downLabel, returnTotal:downDecline === 0 ? 0 : -downDecline, depth:0, timing:.5 }
     ];
   }
   function prices(count, reference, path) {
+    if (path && path.mode === 'sideways') {
+      const amp = clamp(finiteOr(path.amplitude, .1), 0, .95);
+      const cycles = Math.max(1, Math.round(finiteOr(path.cycles, Math.max(2, Math.round(count / 65)))));
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        if (count <= 1 || i === 0 || i === count - 1) out.push(reference);
+        else out.push(reference * (1 + amp * Math.sin(2 * Math.PI * cycles * i / (count - 1))));
+      }
+      return out;
+    }
     const endpoint = Math.max(.01, 1 + path.returnTotal), out = [];
     for (let i=0;i<count;i++) {
       const x = count === 1 ? 0 : i/(count-1), width=.2;
@@ -109,7 +127,7 @@
   }
   function compare(input, calendar) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(input.start) || !(input.budget>0) || !(input.reference>0)) throw Error('Enter positive budget and manual reference price');
-    const paths=scenarioSet(input.returnTotal,input.depth,input.timing), selected=paths[0];
+    const paths=scenarioSet(input.returnTotal,input.depth,input.timing,{downDecline:input.downDecline,sidewaysAmplitude:input.sidewaysAmplitude,months:input.months}), selected=paths[0];
     const funding=input.funding==='compare'?['upfront','monthly']:[input.funding];
     const strategies=['lump','fixed','dynamic'];
     const results={};

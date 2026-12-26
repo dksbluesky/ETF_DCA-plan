@@ -55,3 +55,124 @@ const elapsed=(Date.parse(secondDay.day)-Date.parse(interestPrior.history[intere
 assert.ok(Math.abs(secondDay.cash-(interestPrior.history[interestPrior.history.indexOf(secondDay)-1].cash*(1+.365*elapsed/365)+100))<1e-8);
 assert.ok(interestPrior.history.every(h=>Number.isFinite(h.nav)&&h.nav>0));
 console.log('Capital Plan reviewed regressions passed');
+
+// Phase 5: independent downtrend decline & deterministic sideways range oscillations.
+{
+  const defaultPaths = E.scenarioSet(0.1, 0.35, 0.5, { months: 12 });
+  const defDown = defaultPaths.find(p => p.id === 'down');
+  const defSide = defaultPaths.find(p => p.id === 'sideways');
+  assert.equal(defDown.label, '下行 −20%');
+  assert.equal(defDown.returnTotal, -0.2);
+  assert.equal(defDown.depth, 0);
+  assert.equal(defSide.label, '橫盤 ±10%');
+  assert.equal(defSide.amplitude, 0.1);
+  assert.equal(defSide.cycles, 4);
+
+  // Downtrend must be completely decoupled from intraperiod pullback depth.
+  const downAtDepth0 = E.scenarioSet(0.1, 0, 0.5, { downDecline: 0.25, months: 12 }).find(p => p.id === 'down');
+  const downAtDepth40 = E.scenarioSet(0.1, 0.4, 0.5, { downDecline: 0.25, months: 12 }).find(p => p.id === 'down');
+  assert.deepEqual(downAtDepth0, downAtDepth40);
+  assert.deepEqual(E.prices(100, 100, downAtDepth0), E.prices(100, 100, downAtDepth40));
+
+  // Changing downDecline / sidewaysAmplitude must not affect other scenarios.
+  const otherBase = E.scenarioSet(0.1, 0.2, 0.5, { downDecline: 0.1, sidewaysAmplitude: 0.05, months: 12 }).filter(p => p.id !== 'down' && p.id !== 'sideways');
+  const otherChanged = E.scenarioSet(0.1, 0.2, 0.5, { downDecline: 0.35, sidewaysAmplitude: 0.25, months: 12 }).filter(p => p.id !== 'down' && p.id !== 'sideways');
+  assert.deepEqual(otherBase, otherChanged);
+
+  // Downtrend -10% / -20% / -30%: labels, price endpoints, MDD, both funding modes.
+  let prevLumpProfit = Infinity, prevFixedMonthlyProfit = Infinity;
+  for (const d of [0.1, 0.2, 0.3]) {
+    const label = `下行 −${Math.round(d * 100)}%`;
+    const paths = E.scenarioSet(0, 0.2, 0.5, { downDecline: d, months: 12 });
+    const down = paths.find(p => p.id === 'down');
+    assert.equal(down.label, label);
+    const px = E.prices(260, 100, down);
+    assert.equal(px[0], 100);
+    assert.ok(Math.abs(px.at(-1) - 100 * (1 - d)) < 1e-8);
+    const up = E.simulate({ ...base, downDecline: d }, 'upfront', 'lump', down);
+    const mo = E.simulate({ ...base, downDecline: d }, 'monthly', 'fixed', down);
+    assert.ok(Math.abs(up.investedMDD - d) < 1e-10);
+    assert.ok(up.profit < prevLumpProfit);
+    assert.ok(mo.profit < prevFixedMonthlyProfit);
+    prevLumpProfit = up.profit;
+    prevFixedMonthlyProfit = mo.profit;
+  }
+
+  // Range on compare() reflects updated downDecline.
+  const cmp10 = E.compare({ ...base, downDecline: 0.1 });
+  const cmp30 = E.compare({ ...base, downDecline: 0.3 });
+  assert.ok(cmp30.results['lump-upfront'].range.min < cmp10.results['lump-upfront'].range.min);
+
+  // Downtrend valid input limits / clamping.
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { downDecline: 0 }).find(p => p.id === 'down').label, '下行 0%');
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { downDecline: -0.2 }).find(p => p.id === 'down').returnTotal, 0);
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { downDecline: 0.99 }).find(p => p.id === 'down').returnTotal, -0.99);
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { downDecline: 1.5 }).find(p => p.id === 'down').returnTotal, -0.99);
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { downDecline: NaN }).find(p => p.id === 'down').returnTotal, -0.2);
+
+  // Sideways oscillation: deterministic, repeated range, starts & ends at reference across all horizons.
+  for (const months of [1, 6, 12, 36, 60]) {
+    const inp = { ...base, months, sidewaysAmplitude: 0.1 };
+    const cmp = E.compare(inp);
+    const side = cmp.paths.find(p => p.id === 'sideways');
+    assert.equal(side.label, '橫盤 ±10%');
+    const sessionCount = E.sessions(inp.start, months).length;
+    const px1 = E.prices(sessionCount, inp.reference, side);
+    const px2 = E.prices(sessionCount, inp.reference, side);
+    assert.deepEqual(px1, px2); // deterministic
+    assert.equal(px1[0], inp.reference);
+    assert.equal(px1.at(-1), inp.reference);
+    assert.ok(Math.max(...px1) > inp.reference * 1.09);
+    assert.ok(Math.min(...px1) < inp.reference * 0.91);
+    assert.ok(Math.max(...px1) <= inp.reference * 1.1 + 1e-10);
+    assert.ok(Math.min(...px1) >= inp.reference * 0.9 - 1e-10);
+    // Both funding modes run cleanly and preserve invariants.
+    const lumpUp = E.simulate(inp, 'upfront', 'lump', side);
+    assert.equal(lumpUp.terminalAssets, inp.budget);
+    assert.ok(lumpUp.investedMDD > 0.17); // ~18.18% peak-to-trough on ±10%
+    for (const f of ['upfront', 'monthly']) {
+      for (const s of ['fixed', 'dynamic']) {
+        const res = E.simulate(inp, f, s, side);
+        assert.ok(res.cash >= 0);
+        assert.ok(Number.isFinite(res.terminalAssets));
+        assert.ok(res.history.every(h => Number.isFinite(h.nav) && h.nav > 0));
+      }
+    }
+  }
+
+  // Sideways editable amplitude & clamping.
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 0 }).find(p => p.id === 'sideways').label, '橫盤 0%');
+  const flatSide = E.prices(100, 100, E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 0, months: 12 }).find(p => p.id === 'sideways'));
+  assert.ok(flatSide.every(v => v === 100));
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: -0.5 }).find(p => p.id === 'sideways').amplitude, 0);
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 1.5 }).find(p => p.id === 'sideways').amplitude, 0.95);
+  assert.equal(E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: NaN }).find(p => p.id === 'sideways').amplitude, 0.1);
+  const side20 = E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 0.2, months: 12 }).find(p => p.id === 'sideways');
+  assert.equal(side20.label, '橫盤 ±20%');
+  const px20 = E.prices(260, 100, side20);
+  assert.ok(Math.max(...px20) > 119.5 && Math.min(...px20) < 80.5);
+  const clampedHigh = E.prices(260, 100, E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 2, months: 12 }).find(p => p.id === 'sideways'));
+  assert.ok(clampedHigh.every(v => v >= 5 - 1e-10));
+
+  // No future lookahead in Dynamic DCA: every trigger-based buy must be strictly preceded by a causal signal
+  // computed solely from completed closes <= signal.day.
+  const side1Y = E.scenarioSet(0, 0.2, 0.5, { sidewaysAmplitude: 0.1, months: 12 }).find(p => p.id === 'sideways');
+  const inpSide = { ...base, months: 12, sidewaysAmplitude: 0.1 };
+  const origDyn = E.simulate(inpSide, 'monthly', 'dynamic', side1Y);
+  const origBuys = origDyn.timeline.filter(e => e.type === 'buy');
+  const signals = origDyn.timeline.filter(e => e.type === 'signal');
+  assert.ok(origBuys.some(b => b.reason.startsWith('前收盤回落')));
+  for (const b of origBuys.filter(e => e.reason.startsWith('前收盤回落'))) {
+    const priorSig = signals.filter(s => s.period === b.period && s.day < b.day).at(0);
+    assert.ok(priorSig && priorSig.day < b.day);
+    const sigIdx = origDyn.history.findIndex(h => h.day === priorSig.day);
+    const windowHigh = Math.max(...origDyn.history.slice(Math.max(0, sigIdx - 59), sigIdx + 1).map(h => h.price));
+    const actualFall = 1 - origDyn.history[sigIdx].price / windowHigh;
+    assert.ok(Math.abs(actualFall - priorSig.amount) < 1e-12);
+    const buyIdx = origDyn.history.findIndex(h => h.day === b.day);
+    assert.equal(b.price, origDyn.history[buyIdx].price);
+  }
+  assert.deepEqual(E.prices(1, 100, side1Y), [100]);
+  assert.deepEqual(E.prices(2, 100, side1Y), [100, 100]);
+  console.log('Capital Plan Phase 5 acceptance passed');
+}
