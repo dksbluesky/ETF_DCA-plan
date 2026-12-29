@@ -4503,6 +4503,7 @@ function toggleChartTechnical() {
   document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
   _chartLayers?.technicalLayer && (_chartLayers.technicalLayer.style.display = _chartTechnicalOn ? 'block' : 'none');
   if (_chartTechnicalOn) _chartLayers?.positionTechnical?.();
+  requestAnimationFrame(() => _chartLayers?.positionLabels?.());
 }
 
 async function loadChartPortfolioContext(ticker) {
@@ -4910,7 +4911,7 @@ async function loadCandleChart(ticker, days) {
     _lwSeries = _lwChart.addCandlestickSeries({
       upColor: '#e53e3e', downColor: '#38a169',            // TW convention: 紅漲綠跌
       borderUpColor: '#e53e3e', borderDownColor: '#38a169',
-      wickUpColor: '#e53e3e', wickDownColor: '#38a169'
+      wickUpColor: '#e53e3e', wickDownColor: '#38a169', lastValueVisible: false
     });
     _lwSeries.setData(candles);
     const zone = context?.zone;
@@ -5122,14 +5123,11 @@ async function loadCandleChart(ticker, days) {
       const rightOffset = Math.max(4, container.clientWidth - plotWidth + 4);
       const specs = [];
       if (zone) {
-        specs.push({ price: zone.high, text: `Zone高 ${zone.high.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
-        specs.push({ price: zone.low, text: `Zone低 ${zone.low.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
+        specs.push({ kind: 'zone', price: zone.high, text: `Zone高 ${zone.high.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
+        specs.push({ kind: 'zone', price: zone.low, text: `Zone低 ${zone.low.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
     }
       if (ticker === '006208' && context?.zero != null) {
         specs.push({ price: context.zero, text: `歸零 ${context.zero.toFixed(2)}`, color: '#f3e8ff', bg: 'rgba(88,28,135,.92)', border: '#a691ec' });
-    }
-      if (currentPrice != null) {
-        specs.push({ price: currentPrice, text: `現價 ${currentPrice.toFixed(2)}`, color: '#fff', bg: currentUp ? 'rgba(229,62,62,.92)' : 'rgba(56,161,105,.92)', border: currentUp ? '#fc8181' : '#68d391' });
     }
       if (_chartPocOpen) {
         if (_chartPocResult?.pocLow != null && _chartPocResult?.pocHigh != null) {
@@ -5141,7 +5139,7 @@ async function loadCandleChart(ticker, days) {
     }
       const placed = specs.map(s => ({ ...s, y: _lwSeries.priceToCoordinate(s.price) }))
         .filter(s => s.y != null && s.y >= -4 && s.y <= plotHeight + 4)
-        .map(s => ({ ...s, y: Math.max(10, Math.min(plotHeight - 10, s.y)) }))
+        .map(s => ({ ...s, rawY: Math.max(10, Math.min(plotHeight - 10, s.y)), y: Math.max(10, Math.min(plotHeight - 10, s.y)) }))
         .sort((a, b) => a.y - b.y);
       const minGap = 18;
       for (let i = 1; i < placed.length; i++) {
@@ -5153,28 +5151,77 @@ async function loadCandleChart(ticker, days) {
           if (placed[i].y > placed[i + 1].y - minGap) placed[i].y = Math.max(10, placed[i + 1].y - minGap);
       }
     }
-      for (const item of placed) {
+      const obstacles = [...technicalLayer.querySelectorAll('.chart-technical-label')]
+        .filter(el => _chartTechnicalOn && el.getClientRects().length);
+      const overlaps = (a, b) => a.left < b.right + 4 && a.right > b.left - 4 &&
+        a.top < b.bottom + 3 && a.bottom > b.top - 3;
+      // Place the fixed right-side tags first; zone tags can then avoid them.
+      for (const item of [...placed.filter(s => s.kind !== 'zone'), ...placed.filter(s => s.kind === 'zone')]) {
         const tag = document.createElement('span');
         tag.className = 'chart-price-tag';
         tag.textContent = item.text;
-        tag.style.right = `${rightOffset}px`;
         tag.style.top = `${item.y}px`;
         tag.style.color = item.color;
         tag.style.background = item.bg;
         tag.style.borderColor = item.border;
+        if (item.kind !== 'zone') tag.style.right = `${rightOffset}px`;
         labelLayer.appendChild(tag);
+        if (item.kind === 'zone') {
+          const maxX = Math.max(4, plotWidth - tag.offsetWidth - Math.max(48, plotWidth * 0.15));
+          const minX = Math.min(maxX, Math.max(4, plotWidth * 0.18));
+          const candidates = [0.50, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]
+            .map(r => Math.max(minX, Math.min(maxX, plotWidth * r - tag.offsetWidth / 2)));
+          let found = false;
+          for (const dy of [0, -18, 18, -36, 36, -54, 54]) {
+            tag.style.top = `${Math.max(10, Math.min(plotHeight - 10, item.rawY + dy))}px`;
+            for (const x of candidates) {
+              tag.style.left = `${x}px`;
+              if (!obstacles.some(el => overlaps(tag.getBoundingClientRect(), el.getBoundingClientRect()))) {
+                found = true; break;
+              }
+            }
+            if (found) break;
+          }
+          // On a cramped mobile plot, the exact range remains visible in chart-levels.
+          if (!found) { tag.remove(); continue; }
+        }
+        obstacles.push(tag);
+      }
+      // Stack caption and value in the right price scale, outside the candle area.
+      if (currentPrice != null) {
+        const y = _lwSeries.priceToCoordinate(currentPrice);
+        const axisWidth = container.clientWidth - plotWidth;
+        if (y != null && y >= 0 && y <= plotHeight && axisWidth >= 46) {
+          const tag = document.createElement('span');
+          tag.className = 'chart-price-tag';
+          tag.textContent = '\u73fe\u50f9 ';
+          const value = document.createElement('span');
+          value.textContent = currentPrice.toFixed(2);
+          value.style.display = 'block';
+          tag.appendChild(value);
+          tag.style.left = `${plotWidth + 2}px`;
+          tag.style.maxWidth = `${axisWidth - 4}px`;
+          tag.style.top = `${Math.max(25, y)}px`;
+          tag.style.transform = 'translateY(-75%)';
+          tag.style.textAlign = 'center';
+          tag.style.padding = '1px 2px';
+          tag.style.color = '#fff';
+          tag.style.background = currentUp ? 'rgba(229,62,62,.92)' : 'rgba(56,161,105,.92)';
+          tag.style.borderColor = currentUp ? '#fc8181' : '#68d391';
+          labelLayer.appendChild(tag);
+        }
       }
     };
     _chartLayers.positionZoneBand = positionZoneBand;
     _chartLayers.positionLabels = positionLabels;
     _lwChart.timeScale().fitContent();
     positionZoneBand();
-    positionLabels();
     positionTechnical();
-    _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
-    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
-    setTimeout(() => { if (_lwChart) { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); } }, 60);
-    requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
+    positionLabels();
+    _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
+    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
+    setTimeout(() => { if (_lwChart) { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); } }, 60);
+    requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
 
     const updLeg = (id, pt, arr) => { const el = document.getElementById(id); if (el) el.textContent = pt ? pt.value.toFixed(2) : (arr.length ? arr[arr.length-1].value.toFixed(2) : '—'); };
     _lwChart.subscribeCrosshairMove(param => {
@@ -5200,7 +5247,7 @@ async function loadCandleChart(ticker, days) {
     const ro = new ResizeObserver(() => {
       if (_lwChart) {
         _lwChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
-        requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionLabels(); positionTechnical(); });
+        requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
       }
     });
     ro.observe(container);
