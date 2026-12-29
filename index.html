@@ -5087,13 +5087,9 @@ async function loadCandleChart(ticker, days) {
           const opp = priceKey === 'high' ? sigLows : sigHighs;
           const oppKey = priceKey === 'high' ? 'low' : 'high';
           if (opp.length) {
-            let offset = null;
-            for (const b of opp) {
-              const idx = technicalBars.indexOf(b);
-              const mainAt = start[priceKey] + slopePerBar * (idx - startIdx);
-              const d = b[oppKey] - mainAt;
-              if (offset == null || (priceKey === 'high' ? d < offset : d > offset)) offset = d;
-            }
+            const anchorBar = opp[opp.length - 1];
+            const anchorIdx = technicalBars.indexOf(anchorBar);
+            const offset = anchorBar[oppKey] - (start[priceKey] + slopePerBar * (anchorIdx - startIdx));
             const y1p = _lwSeries.priceToCoordinate(start[priceKey] + offset);
             const y2p = _lwSeries.priceToCoordinate(end[priceKey] + offset);
             if ([y1p, y2p].every(Number.isFinite)) {
@@ -5101,7 +5097,7 @@ async function loadCandleChart(ticker, days) {
               const yEndP = y1p + (y2p - y1p) * (width - x1) / (x2 - x1);
               const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
               poly.setAttribute('points', `${x1},${y1} ${width},${yEnd} ${width},${yEndP} ${x1},${y1p}`);
-              poly.setAttribute('fill', 'rgba(255,212,0,.10)');
+              poly.setAttribute('fill', 'rgba(255,212,0,.05)');
               svg.insertBefore(poly, line);
               const pline = document.createElementNS('http://www.w3.org/2000/svg', 'line');
               const pattrs = { x1, y1: y1p, x2: width, y2: yEndP, stroke: '#FFD400', 'stroke-width': 1.2, opacity: 0.65 };
