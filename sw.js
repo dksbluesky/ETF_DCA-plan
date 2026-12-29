@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'etf-dca-plan-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const PWA_ASSETS = [
   './manifest.webmanifest',
   './icons/icon-192.png',
