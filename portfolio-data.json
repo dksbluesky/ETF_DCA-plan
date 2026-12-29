@@ -119,15 +119,15 @@
       "trailStop": 5,
       "trailHigh": 35.51,
       "watchCriteria": {
-        "zoneLow": 34.47,
-        "zoneHigh": 34.75,
+        "zoneLow": 25.9,
+        "zoneHigh": 26.79,
         "volThreshold": 24206,
         "stopLossMode": "trail",
         "stopLossManual": null,
-        "manualZoneLow": 33,
-        "manualZoneHigh": 34.3,
+        "manualZoneLow": 25.9,
+        "manualZoneHigh": 26.79,
         "marketLevelTimeframe": "daily",
-        "zoneMode": "aggressive_override",
+        "zoneMode": "manual",
         "starterAllocationPct": 15,
         "starterExecuted": false,
         "manualReassessment": {
@@ -140,19 +140,22 @@
           "latestSnapshot": null,
           "snapshots": [],
           "manualDraft": {
-            "low": null,
-            "high": null,
+            "low": 25.9,
+            "high": 26.79,
             "edited": false,
             "editedAt": null,
-            "suggestedForDate": "2026-09-24",
+            "suggestedForDate": null,
             "editedForDate": null
           },
-          "activeManualZone": null,
-          "manualZoneSource": null,
-          "manualAppliedAt": null,
+          "activeManualZone": {
+            "low": 25.9,
+            "high": 26.79
+          },
+          "manualZoneSource": "MANUAL",
+          "manualAppliedAt": "2026-12-29T03:10:20.582Z",
           "readyNotifiedPeriod": null
         },
-        "activeZoneSource": "aggressive_override"
+        "activeZoneSource": "manual_reassessment"
       }
     }
   ],
@@ -320,15 +323,15 @@
       "trailStop": 5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 189.8,
-        "zoneHigh": 193.15,
+        "zoneLow": 195.9,
+        "zoneHigh": 198.7,
         "volThreshold": 2400,
         "stopLossMode": "manual",
         "stopLossManual": 187.8,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 189.8,
-        "manualZoneHigh": 193.15,
+        "manualZoneLow": 195.9,
+        "manualZoneHigh": 198.7,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -566,11 +569,11 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 189.8,
-            "high": 193.15
+            "low": 195.9,
+            "high": 198.7
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-15T00:20:00.000Z",
+          "manualAppliedAt": "2026-12-29T03:05:03.195Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -620,22 +623,11 @@
         "manualReassessment": {
           "threshold": 3,
           "minOperationalTicks": 2,
-          "counter": 1,
+          "counter": 0,
           "sequenceTimeframe": "daily",
           "trackingBaselinePeriod": "2026-09-23",
           "lastCountedPeriod": "2026-11-26",
-          "latestSnapshot": {
-            "tradingDate": "2026-11-26",
-            "aggressiveLow": 2080,
-            "aggressiveHigh": 2165,
-            "conservativeLow": 2000,
-            "conservativeHigh": 2085,
-            "suggestedZoneLow": 2080,
-            "suggestedZoneHigh": 2085,
-            "closingPrice": 2145,
-            "result": "ABOVE_SUGGESTED_ZONE",
-            "counterAfter": 1
-          },
+          "latestSnapshot": null,
           "snapshots": [
             {
               "tradingDate": "2026-11-26",
@@ -651,28 +643,28 @@
             }
           ],
           "manualDraft": {
-            "low": 2080,
-            "high": 2085,
+            "low": 2060,
+            "high": 2095,
             "edited": false,
             "editedAt": null,
-            "suggestedForDate": "2026-11-26",
+            "suggestedForDate": null,
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 1970,
-            "high": 2000
+            "low": 2060,
+            "high": 2095
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-15T00:20:00.000Z",
+          "manualAppliedAt": "2026-12-29T03:10:20.582Z",
           "readyNotifiedPeriod": null
         },
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
         "activeZoneSource": "manual_reassessment",
-        "zoneLow": 1970,
-        "zoneHigh": 2000,
-        "manualZoneLow": 1970,
-        "manualZoneHigh": 2000,
+        "zoneLow": 2060,
+        "zoneHigh": 2095,
+        "manualZoneLow": 2060,
+        "manualZoneHigh": 2095,
         "volThreshold": 16000,
         "stopLossMode": "trail",
         "stopLossManual": null,
@@ -854,5 +846,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-15T01:08:00.000Z"
+  "lastUpdated": "2026-12-29T03:10:20.582Z"
 }
