@@ -5081,7 +5081,36 @@ async function loadCandleChart(ticker, days) {
             stroke: '#FFD400', 'stroke-width': 2.5 };
           if (!confirmed) attrs['stroke-dasharray'] = '6 4';
           for (const [key, value] of Object.entries(attrs)) line.setAttribute(key, value);
-          svg.appendChild(line); technicalLayer.appendChild(svg);
+          svg.appendChild(line);
+          // Channel: parallel line through the opposite-side extreme pivot,
+          // band between the two lines is the trend reaction zone.
+          const opp = priceKey === 'high' ? sigLows : sigHighs;
+          const oppKey = priceKey === 'high' ? 'low' : 'high';
+          if (opp.length) {
+            let offset = null;
+            for (const b of opp) {
+              const idx = technicalBars.indexOf(b);
+              const mainAt = start[priceKey] + slopePerBar * (idx - startIdx);
+              const d = b[oppKey] - mainAt;
+              if (offset == null || (priceKey === 'high' ? d < offset : d > offset)) offset = d;
+            }
+            const y1p = _lwSeries.priceToCoordinate(start[priceKey] + offset);
+            const y2p = _lwSeries.priceToCoordinate(end[priceKey] + offset);
+            if ([y1p, y2p].every(Number.isFinite)) {
+              const yEnd = y1 + (y2 - y1) * (width - x1) / (x2 - x1);
+              const yEndP = y1p + (y2p - y1p) * (width - x1) / (x2 - x1);
+              const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+              poly.setAttribute('points', `${x1},${y1} ${width},${yEnd} ${width},${yEndP} ${x1},${y1p}`);
+              poly.setAttribute('fill', 'rgba(255,212,0,.10)');
+              svg.insertBefore(poly, line);
+              const pline = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+              const pattrs = { x1, y1: y1p, x2: width, y2: yEndP, stroke: '#FFD400', 'stroke-width': 1.2, opacity: 0.65 };
+              if (!confirmed) pattrs['stroke-dasharray'] = '6 4';
+              for (const [key, value] of Object.entries(pattrs)) pline.setAttribute(key, value);
+              svg.appendChild(pline);
+            }
+          }
+          technicalLayer.appendChild(svg);
           const stateLabel = { down: 'Downtrend', up: 'Uptrend', turning: 'Turning?', range: 'Range' }[trendState];
           trend = { x1, y1, slope: (y2 - y1) / (x2 - x1),
             label: `Trend ${stateLabel}${confirmed ? ' ✓' : ' (unconfirmed)'}` };
