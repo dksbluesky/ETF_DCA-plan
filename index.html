@@ -39,7 +39,7 @@
   --chart-axis:#27303e;--chart-donut-border:#12161f;
   --zone-band:rgba(56,189,248,.22);--zone-edge:rgba(56,189,248,.95);
   --zone-line:#38bdf8;--zero-line:#a691ec;--poc-line:#f6ad55;--poc-reference:#94a3b8;
-  --ema5:#d69e2e;--ema20:#805ad5;--ema50:#48bb78;--trend-line:#d69e2e;
+  --ema5:#d69e2e;--ema20:#805ad5;--ema50:#48bb78;--trend-line:#FFD400;
   --mono:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;
 }
 [data-theme="light"]{
@@ -55,7 +55,7 @@
   --chart-axis:#c5d1e1;--chart-donut-border:#fff;
   --zone-band:rgba(23,105,194,.14);--zone-edge:rgba(23,105,194,.8);
   --zone-line:#087ea4;--zero-line:#7254bc;--poc-line:#a65e00;--poc-reference:#52647d;
-  --ema5:#946200;--ema20:#7254bc;--ema50:#0a8a4a;--trend-line:#946200;
+  --ema5:#946200;--ema20:#7254bc;--ema50:#0a8a4a;--trend-line:#FFD400;
 }
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:14px;min-height:100vh}
 
@@ -5034,24 +5034,63 @@ async function loadCandleChart(ticker, days) {
       };
       let missing = false;
       let trend = null;
-      if (highs.length >= 2) {
-        const start = highs[highs.length - 2], end = highs[highs.length - 1];
+      // Trend structure first (HH/HL vs LH/LL on significant pivots), then draw:
+      // downtrend connects lower highs, uptrend connects higher lows.
+      // Two points draw the line; a third touch that holds on close confirms it.
+      const sig = (arr, key) => arr.filter((b, i) => {
+        const prev = arr[i - 1], next = arr[i + 1];
+        if (!prev && !next) return false;
+        const ref = Math.max(prev ? Math.abs(b[key] - prev[key]) / prev[key] : 0,
+                             next ? Math.abs(next[key] - b[key]) / b[key] : 0);
+        return ref >= 0.02;
+      });
+      const sigHighs = sig(highs, 'high'), sigLows = sig(lows, 'low');
+      const lastTwo = a => a.length >= 2 ? [a[a.length - 2], a[a.length - 1]] : null;
+      const findPair = (arr, key, dir) => { for (let i = arr.length - 1; i > 0; i--) {
+        if (dir === 'down' ? arr[i][key] < arr[i-1][key] : arr[i][key] > arr[i-1][key]) return [arr[i-1], arr[i]];
+      } return lastTwo(arr); };
+      const hPair = findPair(sigHighs, 'high', 'down'), lPair = findPair(sigLows, 'low', 'up');
+      const lowerHighs = sigHighs.length >= 2 && sigHighs.at(-1).high < sigHighs.at(-2).high;
+      const higherLows = sigLows.length >= 2 && sigLows.at(-1).low > sigLows.at(-2).low;
+      let trendState = 'range', pair = null, priceKey = 'high';
+      if (lowerHighs && !higherLows) { trendState = 'down'; pair = hPair; priceKey = 'high'; }
+      else if (higherLows && !lowerHighs) { trendState = 'up'; pair = lPair; priceKey = 'low'; }
+      else if (lowerHighs && higherLows) { trendState = 'turning'; pair = hPair; priceKey = 'high'; }
+      else if (hPair) { pair = hPair; priceKey = 'high'; }
+      if (pair) {
+        const [start, end] = pair;
         const x1 = _lwChart.timeScale().timeToCoordinate(start.time), x2 = _lwChart.timeScale().timeToCoordinate(end.time);
-        const y1 = _lwSeries.priceToCoordinate(start.high), y2 = _lwSeries.priceToCoordinate(end.high);
+        const y1 = _lwSeries.priceToCoordinate(start[priceKey]), y2 = _lwSeries.priceToCoordinate(end[priceKey]);
         if ([x1, x2, y1, y2].every(Number.isFinite) && x2 > x1) {
+          const startIdx = technicalBars.indexOf(start), endIdx = technicalBars.indexOf(end);
+          const slopePerBar = (end[priceKey] - start[priceKey]) / Math.max(1, endIdx - startIdx);
+          let confirmed = false;
+          for (let i = endIdx + 1; i < technicalBars.length; i++) {
+            const linePrice = end[priceKey] + slopePerBar * (i - endIdx);
+            const bar = technicalBars[i];
+            const touched = priceKey === 'high'
+              ? bar.high >= linePrice * 0.995 && bar.close < linePrice
+              : bar.low <= linePrice * 1.005 && bar.close > linePrice;
+            if (touched) { confirmed = true; break; }
+          }
           const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           svg.setAttribute('width', width); svg.setAttribute('height', height);
           svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
           const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          for (const [key, value] of Object.entries({ x1, y1, x2: width, y2: y1 + (y2-y1)*(width-x1)/(x2-x1), stroke: themeColor('--trend-line'), 'stroke-width': 2 })) line.setAttribute(key, value);
+          const attrs = { x1, y1, x2: width, y2: y1 + (y2 - y1) * (width - x1) / (x2 - x1),
+            stroke: '#FFD400', 'stroke-width': 2.5 };
+          if (!confirmed) attrs['stroke-dasharray'] = '6 4';
+          for (const [key, value] of Object.entries(attrs)) line.setAttribute(key, value);
           svg.appendChild(line); technicalLayer.appendChild(svg);
-          trend = { x1, y1, slope: (y2 - y1) / (x2 - x1) };
+          const stateLabel = { down: 'Downtrend', up: 'Uptrend', turning: 'Turning?', range: 'Range' }[trendState];
+          trend = { x1, y1, slope: (y2 - y1) / (x2 - x1),
+            label: `Trend ${stateLabel}${confirmed ? ' ✓' : ' (unconfirmed)'}` };
         } else missing = true;
       } else missing = true;
       if (resistanceAnchor == null || !addBand(resistanceLow, resistanceAnchor, 'rgba(229,62,62,.18)', 'Resistance', '#9b2929')) missing = true;
       if (supportAnchor == null || !addBand(supportAnchor, supportHigh, 'rgba(20,184,166,.18)', 'Support', '#0d766e')) missing = true;
       if (trend) {
-        const tag = addLabel('Trend Line', Math.max(4, trend.x1), trend.y1 - 12, '#a66a0a');
+        const tag = addLabel(trend.label, Math.max(4, trend.x1), trend.y1 - 12, '#B8860B');
         const collides = () => bandLabels.some(label => {
           const a = tag.getBoundingClientRect(), b = label.getBoundingClientRect();
           return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
