@@ -5049,7 +5049,8 @@ async function loadCandleChart(ticker, days) {
       const findPair = (arr, key, dir) => { for (let i = arr.length - 1; i > 0; i--) {
         if (dir === 'down' ? arr[i][key] < arr[i-1][key] : arr[i][key] > arr[i-1][key]) return [arr[i-1], arr[i]];
       } return lastTwo(arr); };
-      const hPair = findPair(sigHighs, 'high', 'down'), lPair = findPair(sigLows, 'low', 'up');
+      const spanPair = arr => arr.length >= 3 ? [arr[arr.length - 3], arr[arr.length - 1]] : lastTwo(arr);
+      const hPair = spanPair(sigHighs), lPair = spanPair(sigLows);
       const lowerHighs = sigHighs.length >= 2 && sigHighs.at(-1).high < sigHighs.at(-2).high;
       const higherLows = sigLows.length >= 2 && sigLows.at(-1).low > sigLows.at(-2).low;
       let trendState = 'range', pair = null, priceKey = 'high';
@@ -5087,12 +5088,15 @@ async function loadCandleChart(ticker, days) {
           const opp = priceKey === 'high' ? sigLows : sigHighs;
           const oppKey = priceKey === 'high' ? 'low' : 'high';
           if (opp.length) {
-            const anchorBar = opp[opp.length - 1];
-            const anchorIdx = technicalBars.indexOf(anchorBar);
-            let offset = anchorBar[oppKey] - (start[priceKey] + slopePerBar * (anchorIdx - startIdx));
-            // parallel must sit on the opposite side: below a highs line, above a lows line
-            if (priceKey === 'high' && offset > 0) offset = -Math.abs(offset);
-            if (priceKey === 'low' && offset < 0) offset = Math.abs(offset);
+            // parallel touches the relative LL (or HH) candle: extreme opposite pivot vs main line
+            let offset = null;
+            for (const b of opp) {
+              const idx = technicalBars.indexOf(b);
+              if (idx < startIdx) continue;
+              const d = b[oppKey] - (start[priceKey] + slopePerBar * (idx - startIdx));
+              if (offset == null || (priceKey === 'high' ? d < offset : d > offset)) offset = d;
+            }
+            if (offset == null) offset = 0;
             const y1p = _lwSeries.priceToCoordinate(start[priceKey] + offset);
             const y2p = _lwSeries.priceToCoordinate(end[priceKey] + offset);
             if ([y1p, y2p].every(Number.isFinite)) {
