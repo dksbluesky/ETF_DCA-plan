@@ -5089,7 +5089,10 @@ async function loadCandleChart(ticker, days) {
           if (opp.length) {
             const anchorBar = opp[opp.length - 1];
             const anchorIdx = technicalBars.indexOf(anchorBar);
-            const offset = anchorBar[oppKey] - (start[priceKey] + slopePerBar * (anchorIdx - startIdx));
+            let offset = anchorBar[oppKey] - (start[priceKey] + slopePerBar * (anchorIdx - startIdx));
+            // parallel must sit on the opposite side: below a highs line, above a lows line
+            if (priceKey === 'high' && offset > 0) offset = -Math.abs(offset);
+            if (priceKey === 'low' && offset < 0) offset = Math.abs(offset);
             const y1p = _lwSeries.priceToCoordinate(start[priceKey] + offset);
             const y2p = _lwSeries.priceToCoordinate(end[priceKey] + offset);
             if ([y1p, y2p].every(Number.isFinite)) {
