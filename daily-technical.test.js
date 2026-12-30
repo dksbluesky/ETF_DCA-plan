@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict');
+const T=require('./daily-technical');
+const M=require('./mtf-chart');
+const dates=[];
+for(let d=new Date('2026-10-01T00:00:00Z');dates.length<60;d.setUTCDate(d.getUTCDate()+1))if(![0,6].includes(d.getUTCDay()))dates.push(d.toISOString().slice(0,10));
+const daily=dates.map((time,i)=>{
+  const close=240-i*.69+Math.sin(i*.60)*5;
+  return {time,open:close+.1,high:close+1.5,low:close-1.5,close,volume:10000};
+});
+const model=T.computeDailyTechnical(daily);
+assert.ok(model.trend,'fixture must create trend');
+const {anchorA,anchorB,slopePerTradingDay}=model.trend;
+const create=(session,h='11:15')=>({session,time:Date.parse(session+'T'+h+':00+08:00')/1000});
+const minutes=dates.map(d=>create(d));
+const projection=T.projectDailyTechnical(model,minutes,M.clock);
+const byTime=new Map(projection.trend.map(p=>[p.time,p.value]));
+assert.ok(Math.abs(byTime.get(create(anchorA.date).time)-anchorA.price)<1e-9);
+assert.ok(Math.abs(byTime.get(create(anchorB.date).time)-anchorB.price)<1e-9);
+const i=dates.findIndex((d,j)=>j>dates.indexOf(anchorA.date)&&j<dates.length-1&&new Date(d+'T00:00:00Z').getUTCDay()===5);
+assert.ok(i>0);
+assert.ok(Math.abs(byTime.get(create(dates[i+1]).time)-byTime.get(create(dates[i]).time)-slopePerTradingDay)<1e-9);
+const short=T.projectDailyTechnical(model,minutes.slice(-5),M.clock);
+assert.ok(short.trend.length);
+for(const p of short.trend)assert.equal(p.value,byTime.get(p.time));
+const early={...model,dates:model.dates.filter(d=>d!==dates[dates.indexOf(anchorA.date)+1])};
+// Missing interior daily session must not be fabricated as a minute ordinal.
+const gap=T.projectDailyTechnical(early,minutes,M.clock);
+assert.ok(!gap.ordinal.has(dates[dates.indexOf(anchorA.date)+1]));
+assert.equal(T.projectDailyTechnical({dates,trend:null},minutes,M.clock).trend.length,0);
+console.log('Daily technical projection PASS: same anchors, slope, holiday/session indexing, offscreen anchors');

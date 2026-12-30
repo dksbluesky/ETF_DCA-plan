@@ -19,6 +19,8 @@
 <script src="manual-zone-revision.js"></script>
 <script src="jay-poc.js"></script>
 <script src="jay-poc-display.js"></script>
+<script src="mtf-chart.js?v=mtf-mvp-1"></script>
+<script src="daily-technical.js?v=mtf-mvp-3"></script>
 <script src="capital-plan-engine.js?v=cp-phase5-20261226"></script>
 <script src="capital-plan-defaults.js"></script>
 <script defer src="capital-plan-ui.js?v=cp-phase5-1-20261226"></script>
@@ -39,6 +41,7 @@
   --chart-axis:#27303e;--chart-donut-border:#12161f;
   --zone-band:rgba(56,189,248,.22);--zone-edge:rgba(56,189,248,.95);
   --zone-line:#38bdf8;--zero-line:#a691ec;--poc-line:#f6ad55;--poc-reference:#94a3b8;
+  --session-vwap:#f1f5f9;--prior-high:#f472b6;--prior-low:#c4b5fd;--or-high:#fde047;--or-low:#2dd4bf;
   --ema5:#d69e2e;--ema20:#805ad5;--ema50:#48bb78;--trend-line:#FFD400;
   --mono:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;
 }
@@ -55,6 +58,7 @@
   --chart-axis:#c5d1e1;--chart-donut-border:#fff;
   --zone-band:rgba(23,105,194,.14);--zone-edge:rgba(23,105,194,.8);
   --zone-line:#087ea4;--zero-line:#7254bc;--poc-line:#a65e00;--poc-reference:#52647d;
+  --session-vwap:#334155;--prior-high:#be185d;--prior-low:#6d28d9;--or-high:#9a6700;--or-low:#087e75;
   --ema5:#946200;--ema20:#7254bc;--ema50:#0a8a4a;--trend-line:#FFD400;
 }
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:14px;min-height:100vh}
@@ -273,7 +277,20 @@ tr:hover td{background:var(--bg)}
 .tf-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chart-ohlcv{padding:6px 18px;font-size:11px;color:var(--muted);min-height:26px;font-family:monospace;background:var(--surface2);border-bottom:1px solid var(--border)}
 .chart-body{padding:12px}
-.chart-layer-controls{display:flex;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border)}
+.chart-layer-controls{display:flex;flex-wrap:wrap;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border)}
+.chart-modal [hidden]{display:none!important}
+.chart-layer-controls .tf-btn[aria-pressed="true"]{border-color:var(--accent);color:var(--text);background:var(--surface2)}
+#chart-indicator-legend{flex-wrap:wrap;gap:4px 10px!important}
+.chart-meta-part{display:inline-block;white-space:nowrap;margin-right:6px}
+.chart-reference-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 6px;margin:2px 4px 2px 0;border:1px solid var(--border);border-radius:5px;font-weight:700;font-size:11px}
+.chart-line-swatch{display:inline-block;width:19px;min-width:19px;border-top:3px solid currentColor;border-radius:0}
+.chart-line-swatch.dashed{border-top-style:dashed}.chart-line-swatch.dotted{border-top-style:dotted}
+#chart-mtf-status{display:flex;align-items:center;flex-wrap:wrap;gap:1px 3px}
+.chart-interval-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border)}
+.chart-interval-row .tf-btn{padding:7px 10px}
+.chart-selector-caption{font-size:11px;color:var(--muted)}
+.chart-data-status{font-size:11px;color:var(--muted);padding:5px 12px;overflow-wrap:anywhere;border-bottom:1px solid var(--border)}
+#chart-mtf-status{color:var(--text)}
 .chart-levels{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 12px;font:11px var(--mono);color:var(--muted);border-bottom:1px solid var(--border)}
 .chart-levels b{color:var(--text)}
 .chart-zone-band{position:absolute;pointer-events:none;background:var(--zone-band);border-top:2px solid var(--zone-edge);border-bottom:2px solid var(--zone-edge);z-index:3}
@@ -281,6 +298,40 @@ tr:hover td{background:var(--bg)}
 .chart-price-tag{position:absolute;padding:1px 6px;border-radius:4px;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%);border:1px solid;box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .chart-technical-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
 .chart-technical-label{position:absolute;padding:1px 4px;border-radius:3px;color:#fff;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%)}
+/* Mobile chart: full-bleed plot, scrollable reference strips, no hidden controls. */
+@media(max-width:600px),(max-width:900px) and (max-height:500px){
+  .chart-overlay{padding:0;align-items:flex-start}
+  .chart-modal{width:100%;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+  .chart-modal>*{flex-shrink:0;min-width:0}
+  .chart-hd{order:0;padding:6px 8px;gap:5px;min-height:34px;flex-wrap:nowrap}
+  .chart-hd-title{min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chart-hd .close-btn{min-width:34px;min-height:34px}
+  .chart-interval-row{order:1}
+  .chart-layer-controls{order:2}
+  .chart-interval-row,.chart-layer-controls{padding:3px 6px;gap:4px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;overscroll-behavior-x:contain}
+  .chart-selector-caption{display:none}
+  .chart-interval-row>* , .chart-layer-controls>*{flex-shrink:0;white-space:nowrap}
+  .chart-interval-row .tf-btn,.chart-layer-controls .tf-btn{min-height:34px;padding:5px 8px;font-size:11px}
+  .chart-interval-row .tf-btns,.chart-layer-controls .tf-btns{flex-shrink:0;gap:3px}
+  .chart-ohlcv{order:3;min-height:23px}
+  #chart-indicator-legend{order:4}
+  .chart-data-status,.chart-ohlcv,.chart-levels,#chart-indicator-legend{
+    padding:3px 7px!important;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin
+  }
+  .chart-levels,#chart-mtf-status,#chart-indicator-legend{flex-wrap:nowrap!important;gap:3px 8px!important}
+  #chart-vwap-legend{order:-1}
+  .chart-levels>* ,#chart-mtf-status>* ,#chart-indicator-legend>*{flex-shrink:0}
+  .chart-reference-chip{margin:0 4px 0 0}
+  .chart-body{order:5;padding:0;min-width:0}
+  #chart-data-status{order:6}
+  #chart-levels{order:7}
+  #chart-mtf-status{order:8}
+  #chart-daily-overlay-status{order:9}
+  #jay-poc-panel{order:10}
+  #chart-signal-explanation{order:11}
+  .chart-price-tag,.chart-technical-label{font-size:10px}
+}
+
 #chart-indicator-legend{display:none}
 
 /* Toast */
@@ -463,7 +514,7 @@ tr:hover td{background:var(--bg)}
   <div class="chart-modal">
     <div class="chart-hd">
       <div class="chart-hd-title" id="chart-hd-title">—</div>
-      <div class="tf-btns">
+      <div class="tf-btns" id="chart-daily-range" aria-label="日線顯示範圍">
         <button class="tf-btn active" onclick="switchTF(30,this)">1M</button>
         <button class="tf-btn" onclick="switchTF(90,this)">3M</button>
         <button class="tf-btn" onclick="switchTF(180,this)">6M</button>
@@ -475,21 +526,43 @@ tr:hover td{background:var(--bg)}
       </div>
       <button class="close-btn" onclick="closeChartModal()">✕</button>
     </div>
+    <div class="chart-interval-row">
+      <span class="chart-selector-caption">K 線週期</span>
+      <div class="tf-btns" aria-label="K 線週期">
+        <button class="tf-btn active" data-chart-interval="D" aria-pressed="true" onclick="switchChartInterval('D')">1D</button>
+        <button class="tf-btn" data-chart-interval="60" aria-pressed="false" onclick="switchChartInterval('60')">1H</button>
+        <button class="tf-btn" data-chart-interval="15" aria-pressed="false" onclick="switchChartInterval('15')">15M</button>
+        <button class="tf-btn" data-chart-interval="5" aria-pressed="false" onclick="switchChartInterval('5')">5M</button>
+      </div>
+      <div id="chart-minute-range" class="tf-btns" hidden aria-label="分鐘圖顯示交易日">
+        <button class="tf-btn active" data-chart-session="5" onclick="switchChartSessions(5)">5日</button>
+        <button class="tf-btn" data-chart-session="10" onclick="switchChartSessions(10)">10日</button>
+        <button class="tf-btn" data-chart-session="20" onclick="switchChartSessions(20)">20日</button>
+      </div>
+      <button class="tf-btn" id="chart-refresh-minute" hidden onclick="refreshMinuteChart()">更新</button>
+    </div>
+    <div class="chart-data-status" id="chart-data-status" hidden aria-live="polite"></div>
     <div class="chart-ohlcv" id="chart-ohlcv">滑鼠移至K線查看詳情 Hover for OHLCV details</div>
     <div class="chart-layer-controls">
       <button class="tf-btn" id="chart-indicator-toggle" aria-pressed="false" onclick="toggleChartIndicators()">均線 / VWAP</button>
       <button class="tf-btn" id="chart-signal-toggle" aria-pressed="false" onclick="toggleChartSignals()">H/L 訊號</button>
       <button class="tf-btn" id="chart-technical-toggle" aria-pressed="false" onclick="toggleChartTechnical()">Technical</button>
+      <button class="tf-btn" id="chart-zone-toggle" aria-pressed="true" onclick="toggleChartZone()">Active Zone</button>
+      <button class="tf-btn" id="chart-mtf-toggle" aria-pressed="false" onclick="toggleChartMtf()">多時框參考</button>
+      <button class="tf-btn" id="jay-poc-toggle" aria-expanded="false" aria-controls="jay-poc-panel" onclick="toggleChartPoc()">顯示 POC 分析</button>
     </div>
     <div class="chart-levels" id="chart-levels">正在讀取 Zone 與報價…</div>
+    <div id="chart-mtf-status" class="chart-data-status" hidden aria-live="polite"></div>
+    <div id="chart-daily-overlay-status" class="chart-data-status" hidden aria-live="polite"></div>
     <div id="chart-indicator-legend" style="padding:3px 18px;font-size:11px;gap:14px;background:var(--surface2);border-bottom:1px solid var(--border)">
+      <span id="chart-indicator-label-frame" style="color:var(--muted);font-weight:600">1D</span>
       <span style="color:var(--ema5);font-weight:600">— EMA5 <span id="leg-e5" style="font-weight:400">—</span></span>
       <span style="color:var(--ema20);font-weight:600">— EMA20 <span id="leg-e20" style="font-weight:400">—</span></span>
       <span id="legend-ema50" style="color:var(--ema50);font-weight:600;display:none">— EMA50 <span id="leg-e50" style="font-weight:400">—</span></span>
-      <span style="color:var(--poc-line);font-weight:600">- - aVWAP <span id="leg-vwap" style="font-weight:400">—</span></span>
+      <span id="chart-vwap-legend" style="color:var(--poc-line);font-weight:600">- - <span id="chart-vwap-caption">aVWAP</span> <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
     <div class="chart-body"><div id="chart-container" style="height:min(510px, max(160px, calc(100dvh - 220px)))"></div></div>
-    <button class="btn btn-ghost" id="jay-poc-toggle" aria-expanded="false" onclick="toggleChartPoc()">顯示 POC 分析</button>
+
     <div id="jay-poc-panel" class="jay-poc-panel" aria-live="polite" style="display:none">POC 分析載入中…</div>
     <div id="chart-signal-explanation" style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
       <div style="font-size:10.5px;color:var(--muted);line-height:1.8">
@@ -498,6 +571,7 @@ tr:hover td{background:var(--bg)}
         <div>🔄 <b>Bias Flip Reset</b>: entering Bull or Bear bias resets the leg count and starts a new trend high/low baseline; no reset badge is displayed for the bias flip itself.</div>
         <div>🔄 <b>H Reset / L Reset</b>: a new trend high/low within the same bias resets the leg count and displays a reset badge.</div>
         <div>⚡ <b>H1/H2</b> marks bullish recovery; <b>L1/L2</b> marks bearish resumption</div>
+        <div>分鐘模式為 1D 日線參考，歷史訊號標於該交易日收盤 K；今日 forming 不代表分鐘進場訊號。</div>
       </div>
     </div>
   </div>
@@ -531,8 +605,9 @@ function toggleTheme() {
   renderCharts();
   if (_lwChart) {
     _lwChart.applyOptions(candleChartTheme());
-    const indicatorColors = _biasEmaLen === 50 ? ['--ema5', '--ema20', '--ema50', '--poc-line'] : ['--ema5', '--ema20', '--poc-line'];
+    const indicatorColors = _chartLayers?.indicatorColors || (_biasEmaLen === 50 ? ['--ema5', '--ema20', '--ema50', '--poc-line'] : ['--ema5', '--ema20', '--poc-line']);
     _chartLayers?.indicators.forEach((series, i) => series.applyOptions({ color: themeColor(indicatorColors[i]) }));
+    _mtfReferenceLines.forEach(line=>line.applyOptions({color:themeColor(line._mtfThemeColor)}));
     _chartDecisionLines.forEach(line => line.applyOptions({ color: themeColor(line.options().title?.startsWith('歸零') ? '--zero-line' : '--zone-line') }));
     updateChartPocLines();
     _chartLayers?.positionTechnical?.();
@@ -4502,7 +4577,10 @@ function toggleChartTechnical() {
   _chartTechnicalOn = !_chartTechnicalOn;
   document.getElementById('chart-technical-toggle').setAttribute('aria-pressed', String(_chartTechnicalOn));
   _chartLayers?.technicalLayer && (_chartLayers.technicalLayer.style.display = _chartTechnicalOn ? 'block' : 'none');
+  _chartLayers?.technicalSeries?.forEach(line=>line.applyOptions({visible:_chartTechnicalOn}));
+  mtfEl('chart-daily-overlay-status').hidden=!_chartTechnicalOn;
   if (_chartTechnicalOn) _chartLayers?.positionTechnical?.();
+  requestAnimationFrame(fitMinuteHeight);
   requestAnimationFrame(() => _chartLayers?.positionLabels?.());
 }
 
@@ -4538,6 +4616,7 @@ function toggleChartIndicators() {
   _chartIndicatorsOn = !_chartIndicatorsOn;
   document.getElementById('chart-indicator-toggle').setAttribute('aria-pressed', String(_chartIndicatorsOn));
   document.getElementById('chart-indicator-legend').style.display = _chartIndicatorsOn ? 'flex' : 'none';
+  requestAnimationFrame(fitMinuteHeight);
   for (const series of _chartLayers?.indicators || []) series.applyOptions({ visible: _chartIndicatorsOn });
   requestAnimationFrame(() => { _chartLayers?.positionZoneBand?.(); _chartLayers?.positionLabels?.(); });
 }
@@ -4558,13 +4637,13 @@ function updateChartPocLines() {
     const r = _chartPocResult;
     if (r?.pocLow != null && r?.pocHigh != null) {
       for (const [price, edge] of [[r.pocLow, '下緣'], [r.pocHigh, '上緣']]) {
-        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `POC ${edge}` }));
+        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `POC ${_chartInterval==='D'?'':'(1D) '}${edge}` }));
       }
     }
     const ref = _chartPocReference;
     if (ref?.pocLow != null && ref?.pocHigh != null) {
       for (const [price, edge] of [[ref.pocLow, '下緣'], [ref.pocHigh, '上緣']]) {
-        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-reference'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `參考 POC ${edge}` }));
+        _chartPocLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--poc-reference'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `參考 POC ${_chartInterval==='D'?'':'(1D) '}${edge}` }));
       }
     }
   }
@@ -4575,7 +4654,7 @@ function toggleChartPoc() {
   _chartPocOpen = !_chartPocOpen;
   document.getElementById('jay-poc-panel').style.display = _chartPocOpen ? 'grid' : 'none';
   const btn = document.getElementById('jay-poc-toggle');
-  btn.textContent = _chartPocOpen ? '收起 POC 分析' : '顯示 POC 分析';
+  btn.textContent = (_chartPocOpen ? '收起 POC 分析' : '顯示 POC 分析')+(_chartInterval==='D'?'':' (1D)');
   btn.setAttribute('aria-expanded', String(_chartPocOpen));
   updateChartPocLines();
   requestAnimationFrame(() => { _chartLayers?.positionZoneBand?.(); _chartLayers?.positionLabels?.(); });
@@ -4723,11 +4802,347 @@ function updateChartBiasExplanation() {
   });
 }
 
+// Minute renderer and controls: intentionally separate from daily calculation.
+let _chartInterval='D', _chartSessions=5, _mtfVisible=false, _chartZoneVisible=true;
+let _mtfAbort=null, _mtfReferenceAbort=null, _chartResizeObserver=null, _mtfReferenceLines=[];
+let _mtfSession=null, _mtfHourBars=null;
+let _chartDailySnapshots=new Map();
+const _mtfLoader=MtfChart.createLoader();
+const mtfEl=id=>document.getElementById(id);
+function compactChartControls(compact){
+  const head=document.querySelector('.chart-hd'),interval=document.querySelector('.chart-interval-row'),layers=document.querySelector('.chart-layer-controls');
+  const range=mtfEl('chart-daily-range'),minute=mtfEl('chart-minute-range'),bias=mtfEl('chart-bias-controls'),refresh=mtfEl('chart-refresh-minute');
+  if(compact){
+    if(range.parentElement!==interval){interval.append(refresh,range,minute);layers.append(bias);}
+  }else if(range.parentElement!==head){
+    head.insertBefore(range,head.lastElementChild);head.insertBefore(bias,head.lastElementChild);interval.insertBefore(minute,refresh);
+  }
+}
+function fitMinuteHeight(){
+  if(!mtfEl('chart-overlay').classList.contains('open'))return;
+  const container=mtfEl('chart-container'),modal=container.closest('.chart-modal');
+  const compact=window.matchMedia('(max-width:600px),(max-width:900px) and (max-height:500px)').matches;
+  compactChartControls(compact);
+  const offset=container.getBoundingClientRect().top-modal.getBoundingClientRect().top+modal.scrollTop;
+  // Mobile controls use two swipeable rows; secondary metadata follows the plot.
+  const available=compact?Math.max(window.innerWidth>window.innerHeight?240:350,window.innerHeight-offset-8):Math.max(180,Math.min(510,window.innerHeight-32-offset-15));
+  container.style.height=Math.floor(available)+'px';
+}
+function minuteMeta(el,parts){
+  el.replaceChildren();
+  for(const [label,color,lineStyle] of parts){
+    const span=document.createElement('span');span.className='chart-meta-part';span.textContent=label;
+    if(color)span.style.color=color;
+    if(lineStyle!==undefined){span.classList.add('chart-reference-chip');const swatch=document.createElement('span');swatch.className='chart-line-swatch '+(lineStyle===0?'':lineStyle===1?'dotted':'dashed');span.prepend(swatch);}
+    el.append(span);
+  }
+}
+window.addEventListener('resize',()=>requestAnimationFrame(fitMinuteHeight));
+
+function resetChartRender(){
+  _mtfAbort?.abort(); _mtfAbort=null;
+  _mtfReferenceAbort?.abort(); _mtfReferenceAbort=null;
+  _chartResizeObserver?.disconnect(); _chartResizeObserver=null;
+  _mtfReferenceLines=[]; _mtfSession=null; _mtfHourBars=null;
+  _chartLayers=null;
+  if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
+}
+function syncChartIntervalControls(){
+  const daily=_chartInterval==='D';
+  mtfEl('chart-daily-range').hidden=!daily;
+  mtfEl('chart-minute-range').hidden=daily;
+  mtfEl('chart-bias-controls').hidden=false;
+  mtfEl('chart-signal-toggle').hidden=false;mtfEl('chart-signal-toggle').textContent=daily?'H/L 訊號':'H/L 訊號 (1D)';
+  mtfEl('chart-technical-toggle').hidden=false;mtfEl('chart-technical-toggle').textContent=daily?'Technical':'Technical (1D)';
+  mtfEl('jay-poc-toggle').hidden=false;mtfEl('jay-poc-toggle').textContent=(_chartPocOpen?'收起':'顯示')+' POC 分析'+(daily?'':' (1D)');
+  mtfEl('jay-poc-panel').style.display=_chartPocOpen?'grid':'none';
+  mtfEl('chart-signal-explanation').hidden=false;
+  mtfEl('chart-daily-overlay-status').hidden=!_chartTechnicalOn;
+  mtfEl('chart-daily-overlay-status').textContent='1D Technical 載入中…';
+  mtfEl('chart-refresh-minute').hidden=daily;
+  document.querySelectorAll('[data-chart-interval]').forEach(b=>{
+    const on=b.dataset.chartInterval===_chartInterval;
+    b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+  });
+  document.querySelectorAll('[data-chart-session]').forEach(b=>{
+    const on=Number(b.dataset.chartSession)===_chartSessions;
+    b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+  });
+  mtfEl('chart-mtf-toggle').setAttribute('aria-pressed',String(_mtfVisible));
+  mtfEl('chart-zone-toggle').setAttribute('aria-pressed',String(_chartZoneVisible));
+  mtfEl('chart-indicator-label-frame').textContent=daily?'1D':_chartInterval==='60'?'1H':_chartInterval+'M';
+  mtfEl('chart-vwap-caption').textContent=daily?'aVWAP':'Session VWAP';
+  mtfEl('chart-vwap-legend').style.color=daily?'var(--poc-line)':'var(--session-vwap)';
+  mtfEl('chart-data-status').hidden=daily;
+  requestAnimationFrame(fitMinuteHeight);
+  ['leg-e5','leg-e20','leg-e50','leg-vwap'].forEach(id=>mtfEl(id).textContent='—');
+}
+function switchChartInterval(tf){
+  if(!['D','60','15','5'].includes(tf)||tf===_chartInterval)return;
+  _chartInterval=tf;syncChartIntervalControls();
+  if(tf==='D')loadCandleChart(_chartTicker,_chartDays);
+  else loadMinuteChart(_chartTicker,tf,_chartSessions);
+}
+function switchChartSessions(n){
+  if(_chartInterval==='D'||![5,10,20].includes(n)||n===_chartSessions)return;
+  _chartSessions=n;syncChartIntervalControls();loadMinuteChart(_chartTicker,_chartInterval,n);
+}
+function refreshMinuteChart(){
+  if(_chartInterval!=='D'){_chartDailySnapshots.clear();_chartContextPromise=loadChartPortfolioContext(_chartTicker);loadMinuteChart(_chartTicker,_chartInterval,_chartSessions);}
+}
+function toggleChartZone(){
+  _chartZoneVisible=!_chartZoneVisible;
+  mtfEl('chart-zone-toggle').setAttribute('aria-pressed',String(_chartZoneVisible));
+  _chartDecisionLines.filter(line=>line.options().title?.startsWith('Active Zone')).forEach(line=>line.applyOptions({lineVisible:_chartZoneVisible}));
+  _chartLayers?.positionZoneBand?.();_chartLayers?.positionLabels?.();
+}
+function toggleChartMtf(){
+  _mtfVisible=!_mtfVisible;mtfEl('chart-mtf-toggle').setAttribute('aria-pressed',String(_mtfVisible));
+  syncMtfReferences();
+}
+async function syncMtfReferences(){
+  _mtfReferenceAbort?.abort();
+  const status=mtfEl('chart-mtf-status');
+  status.hidden=!_mtfVisible;
+  requestAnimationFrame(fitMinuteHeight);
+  if(_lwSeries)_mtfReferenceLines.forEach(line=>_lwSeries.removePriceLine(line));
+  _mtfReferenceLines=[];
+  if(!_mtfVisible)return;
+  if(!_mtfSession||!_lwSeries){status.textContent='等待 K 線資料';return;}
+  const controller=new AbortController();_mtfReferenceAbort=controller;
+  const request=_jayChartRequest, series=_lwSeries, session=_mtfSession;
+  status.textContent='正在讀取前日高低與 OR60…';
+  try{
+    const a=await _mtfLoader.anchors(_chartTicker,getFugleKey(),session,new Date(),controller.signal,_mtfHourBars);
+    if(controller.signal.aborted||request!==_jayChartRequest||series!==_lwSeries||!_mtfVisible)return;
+    const parts=[[session+' 參考']];
+    const defs=[];
+    if(a.prior){
+      defs.push([a.prior.high,'前高','--prior-high',2],[a.prior.low,'前低','--prior-low',1]);
+      parts.push(['前日 '+a.prior.date]);
+    }else parts.push(['前日資料不足']);
+    if(a.or60){
+      defs.push([a.or60.high,'OR60 H','--or-high',0],[a.or60.low,'OR60 L','--or-low',2]);
+      // Each reference has its own swatch, color and line style.
+    }else parts.push(['OR60 尚未確認／資料不足']);
+    for(const [price,title,color,style] of defs)parts.push([title+' '+price.toFixed(2),'var('+color+')',style]);
+    minuteMeta(status,parts);requestAnimationFrame(fitMinuteHeight);
+    // Values live in the separate reference strip, not over the latest candles.
+    for(const [price,title,color,style] of defs){const line=series.createPriceLine({price,color:themeColor(color),lineWidth:2,lineStyle:style,axisLabelVisible:false,title:''});line._mtfThemeColor=color;_mtfReferenceLines.push(line);}
+  }catch(e){if(!controller.signal.aborted&&request===_jayChartRequest)status.textContent='參考線未載入：'+e.message;}
+}
+function updateDailyOverlayStatus(model,latestSession,latestValue,projectTime){
+  const strip=mtfEl('chart-daily-overlay-status');
+  strip.hidden=!_chartTechnicalOn;
+  if(!model){strip.textContent='1D Technical 未載入';return;}
+  const parts=[['1D Technical · '+(model.asOfDate||'無資料')]];
+  const t=model.trend;
+  if(t){
+    parts.push(['1D Trend '+DailyTechnical.trendStateLabel[t.state]+(t.confirmed?' ✓':' (unconfirmed)'),'#FFD400',t.confirmed?0:2]);
+    parts.push([t.anchorA.date+' '+t.anchorA.price.toFixed(2)+' → '+t.anchorB.date+' '+t.anchorB.price.toFixed(2)]);
+    if(Number.isFinite(latestValue))parts.push(['投影 '+latestValue.toFixed(2)+(projectTime?' @'+projectTime:'')]);
+  }else parts.push(['趨勢錨點不足']);
+  if(model.resistance)parts.push(['1D Resistance '+model.resistance.low.toFixed(2)+'–'+model.resistance.high.toFixed(2)]);
+  if(model.support)parts.push(['1D Support '+model.support.low.toFixed(2)+'–'+model.support.high.toFixed(2)]);
+  minuteMeta(strip,parts);
+}
+function installMinuteDailyOverlay(snapshot,context,bars,chart,series,container,active){
+  const {allCandles,completedBars,taipeiToday,technical:model}=snapshot;
+  const projected=DailyTechnical.projectDailyTechnical(model,bars,MtfChart.clock);
+  const technicalSeries=[];
+  // Preserve the exact daily trend anchors and channel offset. Only time-axis projection changes.
+  if(model.trend&&projected.trend.length){
+    for(const [rows,width] of [[projected.trend,2],[projected.channel,1]]){
+      if(!rows.length)continue;
+      const line=chart.addLineSeries({color:'#FFD400',lineWidth:width,lineStyle:model.trend.confirmed?0:2,priceLineVisible:false,lastValueVisible:false,visible:_chartTechnicalOn,autoscaleInfoProvider:()=>null});
+      line.setData(rows);technicalSeries.push(line);
+    }
+  }
+  const layer=document.createElement('div');layer.className='chart-technical-layer';layer.style.display=_chartTechnicalOn?'block':'none';container.append(layer);
+  const bandDefs=[[model.resistance,'rgba(229,62,62,.18)'],[model.support,'rgba(20,184,166,.18)']];
+  const bands=bandDefs.filter(([v])=>v).map(([v,tint])=>{const el=document.createElement('div');el.style.cssText='position:absolute;left:0;background:'+tint;layer.append(el);return {v,el};});
+  // Draw the channel fill using already projected points, not invisible anchor coordinates.
+  const channelFill=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  channelFill.style.cssText='position:absolute;left:0;top:0;overflow:hidden;pointer-events:none';layer.prepend(channelFill);
+  function positionTechnical(){
+    if(!active()||_lwChart!==chart)return;
+    const width=chart.timeScale().width(),height=chart.paneSize().height;
+    for(const {v,el} of bands){
+      const a=series.priceToCoordinate(v.low),b=series.priceToCoordinate(v.high);
+      if(a==null||b==null){el.style.display='none';continue;}
+      const top=Math.max(0,Math.min(a,b)),bottom=Math.min(height,Math.max(a,b));
+      el.style.display=bottom>top?'block':'none';el.style.top=top+'px';el.style.width=width+'px';el.style.height=Math.max(0,bottom-top)+'px';
+    }
+    channelFill.replaceChildren();channelFill.setAttribute('width',width);channelFill.setAttribute('height',height);
+    if(_chartTechnicalOn&&projected.channel.length===projected.trend.length&&projected.trend.length>1){
+            // Limit polygon to visible candle coordinates, including one point at each edge.
+      const top=[],bottom=[];
+      for(let i=0;i<projected.trend.length;i++){
+        const a=projected.trend[i],b=projected.channel[i];
+        const x=chart.timeScale().timeToCoordinate(a.time);
+        if(x==null||x < -40||x > width+40)continue;
+        const ya=series.priceToCoordinate(a.value),yb=series.priceToCoordinate(b.value);
+        if(Number.isFinite(ya)&&Number.isFinite(yb)){top.push(x+','+ya);bottom.push(x+','+yb);}
+      }
+      if(top.length>1){
+        const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+        poly.setAttribute('points',[...top,...bottom.reverse()].join(' '));poly.setAttribute('fill','rgba(255,212,0,.05)');channelFill.append(poly);
+      }
+    }
+  }
+  const latest=projected.trend.at(-1);
+  updateDailyOverlayStatus(model,bars.at(-1)?.session,latest?.value,latest?MtfChart.stamp(latest.time).slice(-5):null);
+  const sessionLast=new Map(bars.map(b=>[b.session,b]));
+  const dailySignals=calcHLSignals(allCandles,_biasEmaLen);
+  const markers=[];
+  for(const sig of dailySignals){
+    const b=sessionLast.get(sig.time);
+    if(!b)continue;
+    const suffix='·1D'+(sig.time===taipeiToday?' forming':'');
+    for(const [flag,label,position,color,shape,size] of [
+      ['h1','H1','belowBar','#00bcd4','arrowUp',1],['h2','H2','belowBar','#38a169','arrowUp',2],
+      ['l1','L1','aboveBar','#ed8936','arrowDown',1],['l2','L2','aboveBar','#e53e3e','arrowDown',2],
+      ['hReset','↻','aboveBar','#e53e3e','circle',1],['lReset','↻','belowBar','#38a169','circle',1]
+    ])if(sig[flag])markers.push({time:b.time,position,color,shape,size,text:label+suffix});
+  }
+  markers.sort((a,b)=>a.time-b.time);
+  series.setMarkers(_chartSignalsOn?markers:[]);
+  const result=JayPoc.analyze(completedBars,{securityType:context?.selected?.type});
+  const reference=JayPoc.recentReference(completedBars,{securityType:context?.selected?.type});
+  _chartPocResult=result;_chartPocReference=reference;
+  const displayFrom=new Date(Date.now()-_chartDays*86400000).toISOString().split('T')[0];
+  renderJayPoc(result,reference,completedBars,allCandles.filter(c=>c.time>=displayFrom));
+  const note=document.createElement('div');note.className='jay-poc-reference';note.textContent='1D 日線 POC 參考（不是分鐘訊號）';mtfEl('jay-poc-panel').prepend(note);
+  updateChartPocLines();
+  Object.assign(_chartLayers,{technicalSeries,technicalLayer:layer,positionTechnical,markers,dailyTechnical:model,projected});
+  positionTechnical();
+  chart.timeScale().subscribeVisibleTimeRangeChange(positionTechnical);
+}
+
+async function loadMinuteChart(ticker,tf,count){
+  const request=++_jayChartRequest;
+  resetChartRender();
+  _chartPocLines=[];_chartDecisionLines=[];_chartPocResult=null;_chartPocReference=null;
+  const container=mtfEl('chart-container'),status=mtfEl('chart-data-status');
+  container.style.position='relative';container.textContent='載入中 Loading…';
+  status.textContent='Fugle 原生 '+tf+' 分 K · 跨日載入中';
+  mtfEl('chart-daily-overlay-status').textContent='1D Technical 載入中…';
+  mtfEl('jay-poc-panel').textContent='1D POC 載入中…';
+  mtfEl('chart-ohlcv').textContent='滑鼠移至 K 線或觸碰查看明細';
+  const controller=new AbortController();_mtfAbort=controller;
+  const active=()=>request===_jayChartRequest&&!controller.signal.aborted;
+  try{
+    let context=null;
+    try{context=await _chartContextPromise;}catch(e){if(active())mtfEl('chart-levels').textContent=e.message;}
+    if(!active())return;
+    const dailyPromise=chartDailySnapshot(ticker,_chartDays,context).then(snapshot=>({snapshot}),error=>({error}));
+    const data=await _mtfLoader.load(ticker,getFugleKey(),tf,count,new Date(),controller.signal);
+    if(!active())return;
+    const bars=data.bars, last=data.latest, frame=tf==='60'?'1H':tf+'M';
+    minuteMeta(status,[[frame+' · '+data.dates.length+'/'+count+' 交易日'],[data.dates[0]+'～'+data.dates.at(-1)],
+      ['最後 K 起始 '+MtfChart.stamp(last.time)+(data.forming?'（未完成）':'')],
+      [(data.source==='intraday'?'盤中快照':'歷史資料')+(data.dates.length<count?' · 深度不足':'')+(data.today!==last.session?' · 非今日資料':'')],
+      ...(data.warning?[[data.warning]]:[]),['左右滑動／縮放']]);
+    fitMinuteHeight();
+    const zone=context?.zone,zero=ticker==='006208'?context?.zero:null;
+    mtfEl('chart-levels').innerHTML=`${zone?`<span>Active Zone <b>NT$${zone.low.toFixed(2)}–${zone.high.toFixed(2)}</b></span>`:'<span>Active Zone —</span>'} ${ticker==='006208'?`<span>歸零線（未扣費用）${zero!=null?`<b>NT$${zero.toFixed(2)}</b>`:'報價待更新'}</span>`:''}`;
+    container.textContent='';
+    const chartTheme=candleChartTheme();
+    const chart=LightweightCharts.createChart(container,{width:container.clientWidth,height:container.clientHeight,...chartTheme,
+      localization:{locale:'zh-TW',timeFormatter:time=>MtfChart.stamp(time)},
+      timeScale:{...chartTheme.timeScale,timeVisible:true,secondsVisible:false,fixLeftEdge:true,fixRightEdge:true,
+        tickMarkFormatter:(time,type)=>type<=2?MtfChart.stamp(time).slice(5,10):MtfChart.stamp(time).slice(-5)},
+      handleScroll:{mouseWheel:false,vertTouchDrag:false},handleScale:{mouseWheel:false},
+      crosshair:{mode:LightweightCharts.CrosshairMode.Normal}});
+    _lwChart=chart;
+    const series=chart.addCandlestickSeries({upColor:'#f05252',downColor:'#22c55e',borderUpColor:'#f05252',borderDownColor:'#22c55e',wickUpColor:'#f87171',wickDownColor:'#4ade80',lastValueVisible:true,priceLineVisible:true});
+    _lwSeries=series;
+    series.setData(bars.map(({time,open,high,low,close})=>({time,open,high,low,close})));
+    const volumes=chart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol'});
+    volumes.setData(bars.map(b=>({time:b.time,value:b.volume,color:b.close>=b.open?'#e53e3e55':'#38a16955'})));
+    chart.priceScale('vol').applyOptions({scaleMargins:{top:.85,bottom:0}});
+    if(zone)for(const [price,edge] of [[zone.low,'下緣'],[zone.high,'上緣']])_chartDecisionLines.push(series.createPriceLine({price,color:themeColor('--zone-line'),lineWidth:1.5,lineStyle:2,axisLabelVisible:false,lineVisible:_chartZoneVisible,title:'Active Zone '+edge}));
+    if(zero!=null)_chartDecisionLines.push(series.createPriceLine({price:zero,color:themeColor('--zero-line'),lineWidth:2,lineStyle:0,axisLabelVisible:false,title:'歸零線（未扣費用）'}));
+    const zoneBand=zone?document.createElement('div'):null;
+    if(zoneBand){zoneBand.className='chart-zone-band';container.append(zoneBand);}
+    function positionZoneBand(){
+      if(!zoneBand||!active()||_lwChart!==chart)return;
+      const a=series.priceToCoordinate(zone.low),b=series.priceToCoordinate(zone.high),height=chart.paneSize().height;
+      const top=Math.max(0,Math.min(a,b)),bottom=Math.min(height,Math.max(a,b));
+      if(!_chartZoneVisible||a==null||b==null||bottom<=top){zoneBand.style.display='none';return;}
+      zoneBand.style.cssText='display:block;left:0;top:'+top+'px;width:'+chart.timeScale().width()+'px;height:'+(bottom-top)+'px';
+    }
+    // No labels within the plot: current price uses price scale, levels are in strip.
+    const indicators=[],indicatorColors=[], points={};
+    const start=bars[0].time;
+    for(const [period,color,id] of [[5,'--ema5','leg-e5'],[20,'--ema20','leg-e20'],[50,'--ema50','leg-e50']]){
+      if(period===50&&_biasEmaLen!==50)continue;
+      const rows=calcEMA(data.all,period).filter(p=>p.time>=start);
+      const line=chart.addLineSeries({color:themeColor(color),lineWidth:1.5,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn});
+      line.setData(rows);indicators.push(line);indicatorColors.push(color);points[id]=new Map(rows.map(p=>[p.time,p.value]));
+    }
+    mtfEl('legend-ema50').style.display=_biasEmaLen===50?'':'none';
+    // Separate series per session so VWAP never connects across overnight gaps.
+    points['leg-vwap']=new Map();
+    for(const date of data.dates){
+      const rows=MtfChart.sessionVwap(bars.filter(b=>b.session===date));
+      const line=chart.addLineSeries({color:themeColor('--session-vwap'),lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn});
+      line.setData(rows);indicators.push(line);indicatorColors.push('--session-vwap');
+      rows.forEach(p=>points['leg-vwap'].set(p.time,p.value));
+    }
+    const showLegend=time=>{
+      for(const [id,map] of Object.entries(points)){const value=map.get(time);mtfEl(id).textContent=Number.isFinite(value)?value.toFixed(2):'—';}
+    };
+    const byTime=new Map(bars.map(b=>[b.time,b]));
+    const showBar=b=>{
+      if(!b)return;
+      mtfEl('chart-ohlcv').textContent='收 '+b.close+' ｜ '+MtfChart.stamp(b.time)+' '+frame+' ｜開 '+b.open+' 高 '+b.high+' 低 '+b.low+' 量 '+b.volume.toLocaleString()+' 張'+(b.time===last.time&&data.forming?'（未完成）':'');
+      showLegend(b.time);
+      const asOf=MtfChart.vwapAsOf(b,tf,new Date(),b.time===last.time&&data.forming);
+      mtfEl('chart-vwap-caption').textContent=asOf==null?'Session VWAP（形成中）':'Session VWAP '+MtfChart.stamp(asOf).slice(-5);
+    };
+    showBar(last);
+    chart.subscribeCrosshairMove(p=>showBar(byTime.get(p.time)||last));
+    _chartLayers={indicators,indicatorColors,positionZoneBand,positionLabels:()=>{},markers:[]};
+    chart.timeScale().fitContent();
+    const visibleCount=Math.max(25,Math.floor(chart.timeScale().width()/4));
+    if(bars.length>visibleCount)chart.timeScale().setVisibleLogicalRange({from:bars.length-visibleCount,to:bars.length-1});
+    positionZoneBand();
+    chart.timeScale().subscribeVisibleTimeRangeChange(positionZoneBand);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{positionZoneBand();_chartLayers?.positionTechnical?.();});
+    _chartResizeObserver=new ResizeObserver(()=>{if(active()&&_lwChart===chart){chart.applyOptions({width:container.clientWidth,height:container.clientHeight});requestAnimationFrame(()=>{positionZoneBand();_chartLayers?.positionTechnical?.();});}});
+    _chartResizeObserver.observe(container);
+    _mtfSession=last.session;_mtfHourBars=tf==='60'?data.all:null;
+    dailyPromise.then(({snapshot,error})=>{
+      if(!active()||_lwChart!==chart)return;
+      if(error){
+        mtfEl('chart-daily-overlay-status').hidden=false;
+        mtfEl('chart-daily-overlay-status').textContent='1D 參考未載入：'+error.message;
+        mtfEl('jay-poc-panel').textContent='1D POC 未載入：'+error.message;
+        return;
+      }
+      installMinuteDailyOverlay(snapshot,context,bars,chart,series,container,active);
+      requestAnimationFrame(fitMinuteHeight);
+    }).catch(error=>{if(active()&&_lwChart===chart)mtfEl('chart-daily-overlay-status').textContent='1D 參考未載入：'+error.message;});
+    if(_mtfVisible)syncMtfReferences();
+  }catch(e){
+    if(!active())return;
+    if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
+    _chartLayers=null;
+    container.textContent='分鐘 K 載入失敗：'+e.message;
+    status.textContent='未取得分鐘資料；未改用日 K。';
+    _mtfSession=null; if(_mtfVisible)syncMtfReferences();
+  }
+}
+
 function openChartModal(ticker, name) {
   _chartTicker = ticker;
+  _chartDailySnapshots=new Map();
   _biasEmaLen = 50;
   updateChartBiasExplanation();
   _chartDays = 30;
+  _chartInterval='D'; _chartSessions=5; _mtfVisible=false; _chartZoneVisible=true;
+  syncChartIntervalControls(); mtfEl('chart-mtf-status').hidden=true;
   document.getElementById('chart-hd-title').textContent = `${ticker}  ${name || ''}`;
   document.getElementById('chart-ohlcv').textContent = '滑鼠移至K線查看詳情 Hover for OHLCV details';
   document.getElementById('jay-poc-panel').textContent = 'POC 分析載入中…';
@@ -4747,7 +5162,7 @@ function openChartModal(ticker, name) {
   document.getElementById('chart-levels').textContent = '正在讀取 Zone 與報價…';
   document.getElementById('chart-overlay').classList.add('open');
   // Reset TF buttons (1M/3M/6M/1Y) — default to 1M
-  document.querySelectorAll('.tf-btn:not(.bias-btn)').forEach((b, i) => b.classList.toggle('active', i === 0));
+  document.querySelectorAll('#chart-daily-range .tf-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
   // Reset bias buttons — default to B:50
   document.getElementById('bias-btn-20').classList.remove('active');
   document.getElementById('bias-btn-50').classList.add('active');
@@ -4760,14 +5175,15 @@ function closeChartModal() {
   _chartContextPromise = null;
   _chartLayers = null;
   document.getElementById('chart-overlay').classList.remove('open');
-  if (_lwChart) { _lwChart.remove(); _lwChart = null; _lwSeries = null; }
+  resetChartRender();
 }
 
 function closeChartBg(e) { if (e.target.id === 'chart-overlay') closeChartModal(); }
 
 function switchTF(days, btn) {
+  if (_chartInterval !== 'D') return;
   _chartDays = days;
-  document.querySelectorAll('.tf-btn:not(.bias-btn)').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#chart-daily-range .tf-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   loadCandleChart(_chartTicker, days);
 }
@@ -4777,43 +5193,18 @@ function switchBias(len, btn) {
   updateChartBiasExplanation();
   document.querySelectorAll('.bias-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
-  loadCandleChart(_chartTicker, _chartDays);
+  if(_chartInterval==='D')loadCandleChart(_chartTicker, _chartDays);
+  else loadMinuteChart(_chartTicker,_chartInterval,_chartSessions);
 }
 
-async function loadCandleChart(ticker, days) {
-  const requestId = ++_jayChartRequest;
-  const container = document.getElementById('chart-container');
-  document.getElementById('jay-poc-panel').textContent = 'POC 分析載入中…';
-  if (_lwChart) { _lwChart.remove(); _lwChart = null; _lwSeries = null; }
-  _chartPocLines = [];
-  _chartDecisionLines = [];
-  _chartPocResult = null;
-  _chartPocReference = null;
-  container.style.position = 'relative';
-  container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px">載入中 Loading…</div>';
-
-  let context = null;
-  try { context = await _chartContextPromise; }
-  catch (e) { document.getElementById('chart-levels').textContent = e.message; }
-  if (requestId !== _jayChartRequest) return;
-  if (context) {
-    const zone = context.zone;
-    document.getElementById('chart-levels').innerHTML = `${zone ? `<span>Active Zone <b>NT$${zone.low.toFixed(2)}–${zone.high.toFixed(2)}</b></span>` : '<span>Active Zone —</span>'}
-      ${ticker === '006208' ? `<span>歸零線（未扣費用）${context.zero != null ? `<b>NT$${context.zero.toFixed(2)}</b>` : '報價待更新'}</span>` : ''}`;
-  }
-  const fugleKey = getFugleKey();
-  if (!fugleKey) {
-    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--red);font-size:13px">請先至 ⚙️ 設定輸入 Fugle API Key</div>';
-    document.getElementById('jay-poc-panel').textContent = '資料不足｜請先設定 Fugle API Key';
-    return;
-  }
+async function fetchChartDailySnapshot(ticker,days,context){
+  const fugleKey=getFugleKey();
+  if(!fugleKey)throw new Error('請先輸入 Fugle API Key');
   const to = new Date().toISOString().split('T')[0];
-  const displayFrom = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
   // Try fetching with warmup window first; fall back to smaller range if API rejects.
   // Requests longer than the API-safe window are split, merged and de-duplicated.
   const warmupDays = [180, 90, 60, 0];  // extra days to prepend for EMA seeding
-  try {
-    let raw = null;
+  let raw = null;
     for (const extra of warmupDays) {
       const fetchFrom = new Date(Date.now() - (days + extra) * 86400000).toISOString().split('T')[0];
       const merged = new Map();
@@ -4845,8 +5236,7 @@ async function loadCandleChart(ticker, days) {
       console.log(`Fugle OK: ${ticker}, extra=${extra}, from=${fetchFrom}, bars=${raw.length}`);
       break;
     }
-    if (requestId !== _jayChartRequest) return;
-    if (!raw || !raw.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; document.getElementById('jay-poc-panel').textContent = '資料不足｜無已完成日 K'; return; }
+    if (!raw || !raw.length) throw new Error('查無日線資料');
 
     // allCandles: full fetch including warm-up period (for EMA + signal seeding)
     let allCandles = raw.map(c => ({
@@ -4877,13 +5267,58 @@ async function loadCandleChart(ticker, days) {
       }
     }
 
-    if (requestId !== _jayChartRequest) return;
     const taipeiToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const completedBars=allCandles.filter(c=>c.time<taipeiToday);
+    const technical=DailyTechnical.computeDailyTechnical(completedBars);
+    return {allCandles,completedBars,taipeiToday,technical};
+}
+function chartDailySnapshot(ticker,days,context){
+  const cache=_chartDailySnapshots,key=ticker+'|'+days;
+  if(!cache.has(key)){
+    const promise=fetchChartDailySnapshot(ticker,days,context);
+    cache.set(key,promise);
+    promise.catch(()=>{if(cache.get(key)===promise)cache.delete(key);});
+  }
+  return cache.get(key);
+}
+
+async function loadCandleChart(ticker, days) {
+  const requestId = ++_jayChartRequest;
+  const container = document.getElementById('chart-container');
+  mtfEl('chart-ohlcv').textContent='1D 日線載入中…';
+  document.getElementById('jay-poc-panel').textContent = 'POC 分析載入中…';
+  resetChartRender();
+  _chartPocLines = [];
+  _chartDecisionLines = [];
+  _chartPocResult = null;
+  _chartPocReference = null;
+  container.style.position = 'relative';
+  container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px">載入中 Loading…</div>';
+
+  let context = null;
+  try { context = await _chartContextPromise; }
+  catch (e) { document.getElementById('chart-levels').textContent = e.message; }
+  if (requestId !== _jayChartRequest) return;
+  if (context) {
+    const zone = context.zone;
+    document.getElementById('chart-levels').innerHTML = `${zone ? `<span>Active Zone <b>NT$${zone.low.toFixed(2)}–${zone.high.toFixed(2)}</b></span>` : '<span>Active Zone —</span>'}
+      ${ticker === '006208' ? `<span>歸零線（未扣費用）${context.zero != null ? `<b>NT$${context.zero.toFixed(2)}</b>` : '報價待更新'}</span>` : ''}`;
+  }
+  const fugleKey = getFugleKey();
+  if (!fugleKey) {
+    container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--red);font-size:13px">請先至 ⚙️ 設定輸入 Fugle API Key</div>';
+    document.getElementById('jay-poc-panel').textContent = '資料不足｜請先設定 Fugle API Key';
+    return;
+  }
+  const displayFrom = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
+  try {
+    const snapshot=await chartDailySnapshot(ticker,days,context);
+    if(requestId!==_jayChartRequest)return;
+    const {allCandles,completedBars,taipeiToday,technical:dailyTechnical}=snapshot;
     dailyCandleCache[ticker] = allCandles.map(c => ({ date: c.time, close: +c.close }));
     const chartBias = calcBiasTrailPct(dailyCandleCache[ticker], taipeiToday);
     console.log(`[BiasTrail] loadCandleChart ${ticker}: raw=${allCandles.length}, completed=${allCandles.filter(c => c.time < taipeiToday).length}, bias=${chartBias != null ? chartBias.toFixed(1) + '%' : 'N/A'}`);
     renderDashboard(); renderMonitor(); renderDCA(); renderDirect();
-    const completedBars = allCandles.filter(c => c.time < taipeiToday);
     const position = context?.selected;
     const jayResult = JayPoc.analyze(completedBars, { securityType: position?.type });
     _chartPocResult = jayResult;
@@ -4892,11 +5327,14 @@ async function loadCandleChart(ticker, days) {
     // candles / volumes: only the requested display window
     _chartPocReference = recentReference;
     const candles = allCandles.filter(c => c.time >= displayFrom);
+    const lastDailyBar=candles.at(-1);
+    if(lastDailyBar)mtfEl('chart-ohlcv').textContent='收 '+lastDailyBar.close+' ｜ '+lastDailyBar.time+' 1D ｜開 '+lastDailyBar.open+' 高 '+lastDailyBar.high+' 低 '+lastDailyBar.low+' 量 '+Math.round(lastDailyBar.volume/1000).toLocaleString()+' 張';
     renderJayPoc(jayResult, recentReference, completedBars, candles);
     const volumes = candles.map(c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? '#e53e3e55' : '#38a16955' })); // TW: 紅漲綠跌
     if (!candles.length) { container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted)">查無資料 No data available</div>'; return; }
 
     container.innerHTML = '';
+    fitMinuteHeight();
     const chartTheme = candleChartTheme();
     _lwChart = LightweightCharts.createChart(container, {
       width: container.clientWidth,
@@ -4916,7 +5354,7 @@ async function loadCandleChart(ticker, days) {
     _lwSeries.setData(candles);
     const zone = context?.zone;
     if (zone) for (const [price, edge] of [[zone.low, '下緣'], [zone.high, '上緣']])
-      _chartDecisionLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--zone-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, title: `Active Zone ${edge}` }));
+      _chartDecisionLines.push(_lwSeries.createPriceLine({ price, color: themeColor('--zone-line'), lineWidth: 1.5, lineStyle: 2, axisLabelVisible: false, lineVisible: _chartZoneVisible, title: `Active Zone ${edge}` }));
     if (ticker === '006208' && context?.zero != null)
       _chartDecisionLines.push(_lwSeries.createPriceLine({ price: context.zero, color: themeColor('--zero-line'), lineWidth: 2, lineStyle: 0, axisLabelVisible: false, title: '歸零線（未扣費用）' }));
     updateChartPocLines();
@@ -4984,30 +5422,9 @@ async function loadCandleChart(ticker, days) {
     technicalLayer.className = 'chart-technical-layer';
     technicalLayer.style.display = _chartTechnicalOn ? 'block' : 'none';
     container.appendChild(technicalLayer);
-    const technicalBars = completedBars.slice(-60);
-    const highs = [], lows = [];
-    for (let i = 2; i < technicalBars.length - 2; i++) {
-      const bar = technicalBars[i];
-      if ([1, 2].every(n => bar.high >= technicalBars[i-n].high && bar.high >= technicalBars[i+n].high)) highs.push(bar);
-      if ([1, 2].every(n => bar.low <= technicalBars[i-n].low && bar.low <= technicalBars[i+n].low)) lows.push(bar);
-    }
-    const latestClose = completedBars.at(-1)?.close;
-    const resistanceAnchor = [...highs].reverse().find(c => c.high > latestClose)?.high;
-    const resistanceCandidate = resistanceAnchor != null
-      ? Math.max(...highs.map(c => c.high).filter(high => high < resistanceAnchor && high >= resistanceAnchor * 0.97), -Infinity)
-      : null;
-    const resistanceLow = resistanceAnchor != null
-      ? Math.max(Number.isFinite(resistanceCandidate) ? resistanceCandidate : resistanceAnchor * 0.985,
-        resistanceAnchor - latestClose * 0.03)
-      : null;
-    const supportAnchor = [...lows].reverse().find(c => c.low < latestClose)?.low;
-    const supportCandidate = supportAnchor != null
-      ? Math.min(...lows.map(c => c.low).filter(low => low > supportAnchor && low <= supportAnchor * 1.03), Infinity)
-      : null;
-    const supportHigh = supportAnchor != null
-      ? Math.min(Number.isFinite(supportCandidate) ? supportCandidate : supportAnchor * 1.015,
-        supportAnchor + latestClose * 0.03)
-      : null;
+    const resistanceAnchor=dailyTechnical.resistance?.high,resistanceLow=dailyTechnical.resistance?.low;
+    const supportAnchor=dailyTechnical.support?.low,supportHigh=dailyTechnical.support?.high;
+    const modelTrend=dailyTechnical.trend;
     const positionTechnical = () => {
       if (!_chartTechnicalOn || !_lwChart || !_lwSeries) return;
       technicalLayer.replaceChildren();
@@ -5034,46 +5451,17 @@ async function loadCandleChart(ticker, days) {
       };
       let missing = false;
       let trend = null;
-      // Trend structure first (HH/HL vs LH/LL on significant pivots), then draw:
-      // downtrend connects lower highs, uptrend connects higher lows.
-      // Two points draw the line; a third touch that holds on close confirms it.
-      const sig = (arr, key) => arr.filter((b, i) => {
-        const prev = arr[i - 1], next = arr[i + 1];
-        if (!prev && !next) return false;
-        const ref = Math.max(prev ? Math.abs(b[key] - prev[key]) / prev[key] : 0,
-                             next ? Math.abs(next[key] - b[key]) / b[key] : 0);
-        return ref >= 0.02;
-      });
-      const sigHighs = sig(highs, 'high'), sigLows = sig(lows, 'low');
-      const lastTwo = a => a.length >= 2 ? [a[a.length - 2], a[a.length - 1]] : null;
-      const findPair = (arr, key, dir) => { for (let i = arr.length - 1; i > 0; i--) {
-        if (dir === 'down' ? arr[i][key] < arr[i-1][key] : arr[i][key] > arr[i-1][key]) return [arr[i-1], arr[i]];
-      } return lastTwo(arr); };
-      const spanPair = arr => arr.length >= 3 ? [arr[arr.length - 3], arr[arr.length - 1]] : lastTwo(arr);
-      const hPair = spanPair(sigHighs), lPair = spanPair(sigLows);
-      const lowerHighs = sigHighs.length >= 2 && sigHighs.at(-1).high < sigHighs.at(-2).high;
-      const higherLows = sigLows.length >= 2 && sigLows.at(-1).low > sigLows.at(-2).low;
-      let trendState = 'range', pair = null, priceKey = 'high';
-      if (lowerHighs && !higherLows) { trendState = 'down'; pair = hPair; priceKey = 'high'; }
-      else if (higherLows && !lowerHighs) { trendState = 'up'; pair = lPair; priceKey = 'low'; }
-      else if (lowerHighs && higherLows) { trendState = 'turning'; pair = hPair; priceKey = 'high'; }
-      else if (hPair) { pair = hPair; priceKey = 'high'; }
-      if (pair) {
-        const [start, end] = pair;
-        const x1 = _lwChart.timeScale().timeToCoordinate(start.time), x2 = _lwChart.timeScale().timeToCoordinate(end.time);
-        const y1 = _lwSeries.priceToCoordinate(start[priceKey]), y2 = _lwSeries.priceToCoordinate(end[priceKey]);
-        if ([x1, x2, y1, y2].every(Number.isFinite) && x2 > x1) {
-          const startIdx = technicalBars.indexOf(start), endIdx = technicalBars.indexOf(end);
-          const slopePerBar = (end[priceKey] - start[priceKey]) / Math.max(1, endIdx - startIdx);
-          let confirmed = false;
-          for (let i = endIdx + 1; i < technicalBars.length; i++) {
-            const linePrice = end[priceKey] + slopePerBar * (i - endIdx);
-            const bar = technicalBars[i];
-            const touched = priceKey === 'high'
-              ? bar.high >= linePrice * 0.995 && bar.close < linePrice
-              : bar.low <= linePrice * 1.005 && bar.close > linePrice;
-            if (touched) { confirmed = true; break; }
-          }
+      if (modelTrend) {
+        const {anchorA,anchorB,priceKey,state:trendState,confirmed}=modelTrend;
+        const ord=new Map(allCandles.map((c,i)=>[c.time,i]));
+        const base=ord.get(anchorA.date);
+        const displayed=candles.filter(c=>c.time>=anchorA.date);
+        const first=displayed[0],last=displayed.at(-1);
+        const project=c=>anchorA.price+modelTrend.slopePerTradingDay*(ord.get(c.time)-base);
+        const start=first?{time:first.time,[priceKey]:project(first)}:null,end=last?{time:last.time,[priceKey]:project(last)}:null;
+        const x1=start?_lwChart.timeScale().timeToCoordinate(start.time):null,x2=end?_lwChart.timeScale().timeToCoordinate(end.time):null;
+        const y1=start?_lwSeries.priceToCoordinate(start[priceKey]):null,y2=end?_lwSeries.priceToCoordinate(end[priceKey]):null;
+        if([x1,x2,y1,y2].every(Number.isFinite)&&x2>x1){
           const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
           svg.setAttribute('width', width); svg.setAttribute('height', height);
           svg.style.cssText = 'position:absolute;left:0;top:0;overflow:hidden';
@@ -5085,18 +5473,8 @@ async function loadCandleChart(ticker, days) {
           svg.appendChild(line);
           // Channel: parallel line through the opposite-side extreme pivot,
           // band between the two lines is the trend reaction zone.
-          const opp = priceKey === 'high' ? sigLows : sigHighs;
-          const oppKey = priceKey === 'high' ? 'low' : 'high';
-          if (opp.length) {
-            // parallel touches the relative LL (or HH) candle: extreme opposite pivot vs main line
-            let offset = null;
-            for (const b of opp) {
-              const idx = technicalBars.indexOf(b);
-              if (idx < startIdx) continue;
-              const d = b[oppKey] - (start[priceKey] + slopePerBar * (idx - startIdx));
-              if (offset == null || (priceKey === 'high' ? d < offset : d > offset)) offset = d;
-            }
-            if (offset == null) offset = 0;
+          const offset=modelTrend.channelOffset;
+          if(offset!=null){
             const y1p = _lwSeries.priceToCoordinate(start[priceKey] + offset);
             const y2p = _lwSeries.priceToCoordinate(end[priceKey] + offset);
             if ([y1p, y2p].every(Number.isFinite)) {
@@ -5137,6 +5515,12 @@ async function loadCandleChart(ticker, days) {
     };
     _chartLayers.technicalLayer = technicalLayer;
     _chartLayers.positionTechnical = positionTechnical;
+    _chartLayers.dailyTechnical=dailyTechnical;
+    const latestDaily=candles.at(-1);
+    const dailyAnchorIndex=allCandles.findIndex(c=>c.time===dailyTechnical.trend?.anchorB.date);
+    const latestDailyProjection=dailyAnchorIndex>=0?dailyTechnical.trend.anchorB.price+dailyTechnical.trend.slopePerTradingDay*(allCandles.indexOf(latestDaily)-dailyAnchorIndex):null;
+    updateDailyOverlayStatus(dailyTechnical,latestDaily?.time,latestDailyProjection,'11:15');
+    requestAnimationFrame(fitMinuteHeight);
     const resetBadges = visibleHLSignals.filter(s => s.hReset || s.lReset).map(signal => {
       const badge = document.createElement('span');
       const bullish = signal.hReset;
@@ -5168,6 +5552,7 @@ async function loadCandleChart(ticker, days) {
     if (zoneBand) { zoneBand.className = 'chart-zone-band'; container.appendChild(zoneBand); }
     const positionZoneBand = () => {
       if (!zoneBand || !_lwChart || !_lwSeries) return;
+      if (!_chartZoneVisible) { zoneBand.style.display='none'; return; }
       const yLow = _lwSeries.priceToCoordinate(zone.low), yHigh = _lwSeries.priceToCoordinate(zone.high);
       if (yLow == null || yHigh == null) { zoneBand.style.display = 'none'; return; }
       const plotHeight = _lwChart.paneSize?.().height ?? container.clientHeight;
@@ -5193,7 +5578,7 @@ async function loadCandleChart(ticker, days) {
       const plotHeight = _lwChart.paneSize?.().height ?? container.clientHeight;
       const rightOffset = Math.max(4, container.clientWidth - plotWidth + 4);
       const specs = [];
-      if (zone) {
+      if (zone && _chartZoneVisible) {
         specs.push({ kind: 'zone', price: zone.high, text: `Zone高 ${zone.high.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
         specs.push({ kind: 'zone', price: zone.low, text: `Zone低 ${zone.low.toFixed(2)}`, color: '#e0f2fe', bg: 'rgba(14,116,144,.92)', border: '#38bdf8' });
     }
@@ -5291,8 +5676,8 @@ async function loadCandleChart(ticker, days) {
     positionLabels();
     _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
     _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
-    setTimeout(() => { if (_lwChart) { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); } }, 60);
-    requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
+    setTimeout(() => { if (_lwChart && requestId===_jayChartRequest) { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); } }, 60);
+    requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels();} });
 
     const updLeg = (id, pt, arr) => { const el = document.getElementById(id); if (el) el.textContent = pt ? pt.value.toFixed(2) : (arr.length ? arr[arr.length-1].value.toFixed(2) : '—'); };
     _lwChart.subscribeCrosshairMove(param => {
@@ -5314,14 +5699,21 @@ async function loadCandleChart(ticker, days) {
       if (ema50Series) updLeg('leg-e50', param.seriesData.get(ema50Series), e50Data);
     });
 
-    // Responsive resize
+    // Responsive resize: preserve a readable daily range on phone/Pad rotation.
+    let lastWidth=container.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (_lwChart) {
-        _lwChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
-        requestAnimationFrame(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
+      if (_lwChart && requestId===_jayChartRequest) {
+        const width=container.clientWidth,changedWidth=width!==lastWidth;
+        lastWidth=width;
+        _lwChart.applyOptions({ width, height: container.clientHeight });
+        if(changedWidth)_lwChart.timeScale().fitContent();
+        requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionResetBadges();positionZoneBand();positionTechnical();positionLabels();} });
       }
     });
+    _chartResizeObserver=ro;
     ro.observe(container);
+    _mtfSession=candles.at(-1)?.time;
+    if(_mtfVisible) syncMtfReferences();
 
   } catch(e) {
     if (requestId !== _jayChartRequest) return;
