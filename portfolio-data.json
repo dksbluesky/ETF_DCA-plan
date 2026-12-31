@@ -323,15 +323,15 @@
       "trailStop": 5,
       "trailHigh": 265.45,
       "watchCriteria": {
-        "zoneLow": 195.9,
-        "zoneHigh": 198.7,
+        "zoneLow": 202.1,
+        "zoneHigh": 203.75,
         "volThreshold": 2400,
         "stopLossMode": "manual",
         "stopLossManual": 187.8,
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
-        "manualZoneLow": 195.9,
-        "manualZoneHigh": 198.7,
+        "manualZoneLow": 202.1,
+        "manualZoneHigh": 203.75,
         "starterAllocationPct": null,
         "starterExecuted": false,
         "manualReassessment": {
@@ -569,11 +569,11 @@
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 195.9,
-            "high": 198.7
+            "low": 202.1,
+            "high": 203.75
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-29T03:05:03.195Z",
+          "manualAppliedAt": "2026-12-31T04:27:39.998Z",
           "readyNotifiedPeriod": null
         },
         "activeZoneSource": "manual_reassessment"
@@ -643,28 +643,28 @@
             }
           ],
           "manualDraft": {
-            "low": 2060,
-            "high": 2095,
+            "low": 2135,
+            "high": 2155,
             "edited": false,
             "editedAt": null,
             "suggestedForDate": null,
             "editedForDate": null
           },
           "activeManualZone": {
-            "low": 2060,
-            "high": 2095
+            "low": 2135,
+            "high": 2155
           },
           "manualZoneSource": "MANUAL",
-          "manualAppliedAt": "2026-12-29T03:10:20.582Z",
+          "manualAppliedAt": "2026-12-31T04:27:39.998Z",
           "readyNotifiedPeriod": null
         },
         "marketLevelTimeframe": "daily",
         "zoneMode": "manual",
         "activeZoneSource": "manual_reassessment",
-        "zoneLow": 2060,
-        "zoneHigh": 2095,
-        "manualZoneLow": 2060,
-        "manualZoneHigh": 2095,
+        "zoneLow": 2135,
+        "zoneHigh": 2155,
+        "manualZoneLow": 2135,
+        "manualZoneHigh": 2155,
         "volThreshold": 16000,
         "stopLossMode": "trail",
         "stopLossManual": null,
@@ -846,5 +846,5 @@
       }
     }
   ],
-  "lastUpdated": "2026-12-29T03:10:20.582Z"
+  "lastUpdated": "2026-12-31T04:27:39.998Z"
 }
