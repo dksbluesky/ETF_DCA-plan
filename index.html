@@ -277,6 +277,11 @@ tr:hover td{background:var(--bg)}
 .tf-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chart-ohlcv{padding:6px 18px;font-size:11px;color:var(--muted);min-height:26px;font-family:monospace;background:var(--surface2);border-bottom:1px solid var(--border)}
 .chart-body{padding:12px}
+.chart-zoom-tools{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:0 0 5px;min-width:0}
+.chart-zoom-tools .tf-btn{min-width:36px;min-height:30px;padding:3px 9px;font-size:16px;font-weight:700;color:var(--text)}
+.chart-zoom-tools .tf-btn:last-child{font-size:12px;font-weight:500}
+.chart-zoom-tools .tf-btn:disabled{opacity:.4;cursor:default}
+.chart-zoom-caption{font-size:11px;color:var(--muted);margin-right:2px}
 .chart-layer-controls{display:flex;flex-wrap:wrap;gap:6px;padding:7px 12px;border-bottom:1px solid var(--border)}
 .chart-modal [hidden]{display:none!important}
 .chart-layer-controls .tf-btn[aria-pressed="true"]{border-color:var(--accent);color:var(--text);background:var(--surface2)}
@@ -323,6 +328,8 @@ tr:hover td{background:var(--bg)}
   .chart-levels>* ,#chart-mtf-status>* ,#chart-indicator-legend>*{flex-shrink:0}
   .chart-reference-chip{margin:0 4px 0 0}
   .chart-body{order:5;padding:0;min-width:0}
+  .chart-zoom-tools{padding:3px 7px;gap:6px}
+  .chart-zoom-tools .tf-btn{min-width:42px;min-height:36px}
   #chart-data-status{order:6}
   #chart-levels{order:7}
   #chart-mtf-status{order:8}
@@ -561,7 +568,12 @@ tr:hover td{background:var(--bg)}
       <span id="legend-ema50" style="color:var(--ema50);font-weight:600;display:none">— EMA50 <span id="leg-e50" style="font-weight:400">—</span></span>
       <span id="chart-vwap-legend" style="color:var(--poc-line);font-weight:600">- - <span id="chart-vwap-caption">aVWAP</span> <span id="leg-vwap" style="font-weight:400">—</span></span>
     </div>
-    <div class="chart-body"><div id="chart-container" style="height:min(510px, max(160px, calc(100dvh - 220px)))"></div></div>
+    <div class="chart-body"><div class="chart-zoom-tools" role="group" aria-label="K 線圖縮放">
+      <span class="chart-zoom-caption" id="chart-zoom-caption" aria-live="polite">縮放</span>
+      <button class="tf-btn" id="chart-zoom-out" type="button" aria-label="縮小 K 線圖" title="縮小 K 線圖" onclick="zoomChart(-1)" disabled>−</button>
+      <button class="tf-btn" id="chart-zoom-in" type="button" aria-label="放大 K 線圖" title="放大 K 線圖" onclick="zoomChart(1)" disabled>+</button>
+      <button class="tf-btn" id="chart-zoom-reset" type="button" aria-label="重設 K 線縮放" onclick="resetChartZoom()" disabled>重設</button>
+    </div><div id="chart-container" style="height:min(510px, max(160px, calc(100dvh - 220px)))"></div></div>
 
     <div id="jay-poc-panel" class="jay-poc-panel" aria-live="polite" style="display:none">POC 分析載入中…</div>
     <div id="chart-signal-explanation" style="padding:10px 18px 14px;border-top:1px solid var(--border);background:var(--surface2)">
@@ -4809,6 +4821,50 @@ let _mtfSession=null, _mtfHourBars=null;
 let _chartDailySnapshots=new Map();
 const _mtfLoader=MtfChart.createLoader();
 const mtfEl=id=>document.getElementById(id);
+// Zoom operates on the visible view only, never on the candle dataset or indicator calculations.
+let _chartZoom=null,_chartZoomFocus=false;
+function chartZoomRange(range,total,direction,minBars){
+  if(!range||!Number.isFinite(range.from)||!Number.isFinite(range.to)||total<2)return null;
+  const span=Math.max(1,range.to-range.from+1),min=Math.min(total,minBars);
+  const count=direction>0?Math.max(min,Math.floor(span*.58)):Math.min(total,Math.ceil(span/.58));
+  const right=Math.max(count-1,Math.min(total-1,range.to));
+  return {from:right-count+1,to:right};
+}
+function chartIndicatorAutoscale(original){return _chartZoomFocus?null:original();}
+function syncChartZoomControls(){
+  const range=_chartZoom?.chart.timeScale().getVisibleLogicalRange();
+  const ready=!!(range&&_chartZoom.total>1),span=ready?range.to-range.from+1:0;
+  mtfEl('chart-zoom-in').disabled=!ready||span<=Math.min(_chartZoom.total,_chartZoom.minBars)+.05;
+  mtfEl('chart-zoom-out').disabled=!ready||span>=_chartZoom.total-.05;
+  mtfEl('chart-zoom-reset').disabled=!ready;
+  mtfEl('chart-zoom-caption').textContent=_chartZoomFocus?'聚焦 K 棒':'縮放';
+}
+function initChartZoom(chart,total,minBars){
+  const range=chart.timeScale().getVisibleLogicalRange();
+  _chartZoom={chart,total,minBars,initial:range?{...range}:{from:0,to:Math.max(0,total-1)}};
+  _chartZoomFocus=false;
+  chart.timeScale().subscribeVisibleLogicalRangeChange(syncChartZoomControls);
+  syncChartZoomControls();
+}
+function refreshZoomScale(){
+  // Apply again so Lightweight Charts invalidates autoscaling when focus changes.
+  for(const line of _chartLayers?.indicators||[])line.applyOptions({autoscaleInfoProvider:chartIndicatorAutoscale});
+  _chartZoom.chart.priceScale('right').applyOptions({autoScale:true});
+}
+function redrawZoomOverlays(){
+  requestAnimationFrame(()=>{_chartLayers?.positionResetBadges?.();_chartLayers?.positionZoneBand?.();_chartLayers?.positionTechnical?.();_chartLayers?.positionLabels?.();});
+}
+function zoomChart(direction){
+  if(!_chartZoom||_chartZoom.chart!==_lwChart)return;
+  const z=_chartZoom,scale=z.chart.timeScale(),next=chartZoomRange(scale.getVisibleLogicalRange(),z.total,direction,z.minBars);
+  if(!next)return;
+  _chartZoomFocus=next.to-next.from+1 < z.initial.to-z.initial.from+1-.05;
+  refreshZoomScale();scale.setVisibleLogicalRange(next);syncChartZoomControls();redrawZoomOverlays();
+}
+function resetChartZoom(){
+  if(!_chartZoom||_chartZoom.chart!==_lwChart)return;
+  _chartZoomFocus=false;refreshZoomScale();_chartZoom.chart.timeScale().setVisibleLogicalRange(_chartZoom.initial);syncChartZoomControls();redrawZoomOverlays();
+}
 function compactChartControls(compact){
   const head=document.querySelector('.chart-hd'),interval=document.querySelector('.chart-interval-row'),layers=document.querySelector('.chart-layer-controls');
   const range=mtfEl('chart-daily-range'),minute=mtfEl('chart-minute-range'),bias=mtfEl('chart-bias-controls'),refresh=mtfEl('chart-refresh-minute');
@@ -4844,7 +4900,7 @@ function resetChartRender(){
   _mtfReferenceAbort?.abort(); _mtfReferenceAbort=null;
   _chartResizeObserver?.disconnect(); _chartResizeObserver=null;
   _mtfReferenceLines=[]; _mtfSession=null; _mtfHourBars=null;
-  _chartLayers=null;
+  _chartLayers=null;_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
   if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
 }
 function syncChartIntervalControls(){
@@ -5078,7 +5134,7 @@ async function loadMinuteChart(ticker,tf,count){
     for(const [period,color,id] of [[5,'--ema5','leg-e5'],[20,'--ema20','leg-e20'],[50,'--ema50','leg-e50']]){
       if(period===50&&_biasEmaLen!==50)continue;
       const rows=calcEMA(data.all,period).filter(p=>p.time>=start);
-      const line=chart.addLineSeries({color:themeColor(color),lineWidth:1.5,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn});
+      const line=chart.addLineSeries({color:themeColor(color),lineWidth:1.5,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn,autoscaleInfoProvider:chartIndicatorAutoscale});
       line.setData(rows);indicators.push(line);indicatorColors.push(color);points[id]=new Map(rows.map(p=>[p.time,p.value]));
     }
     mtfEl('legend-ema50').style.display=_biasEmaLen===50?'':'none';
@@ -5086,7 +5142,7 @@ async function loadMinuteChart(ticker,tf,count){
     points['leg-vwap']=new Map();
     for(const date of data.dates){
       const rows=MtfChart.sessionVwap(bars.filter(b=>b.session===date));
-      const line=chart.addLineSeries({color:themeColor('--session-vwap'),lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn});
+      const line=chart.addLineSeries({color:themeColor('--session-vwap'),lineWidth:2,lineStyle:2,priceLineVisible:false,lastValueVisible:false,visible:_chartIndicatorsOn,autoscaleInfoProvider:chartIndicatorAutoscale});
       line.setData(rows);indicators.push(line);indicatorColors.push('--session-vwap');
       rows.forEach(p=>points['leg-vwap'].set(p.time,p.value));
     }
@@ -5107,6 +5163,7 @@ async function loadMinuteChart(ticker,tf,count){
     chart.timeScale().fitContent();
     const visibleCount=Math.max(25,Math.floor(chart.timeScale().width()/4));
     if(bars.length>visibleCount)chart.timeScale().setVisibleLogicalRange({from:bars.length-visibleCount,to:bars.length-1});
+    initChartZoom(chart,bars.length,12);
     positionZoneBand();
     chart.timeScale().subscribeVisibleTimeRangeChange(positionZoneBand);
     chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{positionZoneBand();_chartLayers?.positionTechnical?.();});
@@ -5128,7 +5185,7 @@ async function loadMinuteChart(ticker,tf,count){
   }catch(e){
     if(!active())return;
     if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
-    _chartLayers=null;
+    _chartLayers=null;_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
     container.textContent='分鐘 K 載入失敗：'+e.message;
     status.textContent='未取得分鐘資料；未改用日 K。';
     _mtfSession=null; if(_mtfVisible)syncMtfReferences();
@@ -5370,8 +5427,8 @@ async function loadCandleChart(ticker, days) {
     // EMA 5 & 20 — computed on full warm-up dataset, then trimmed to display window
     const e5Data  = calcEMA(allCandles, 5).filter(p => p.time >= displayFrom);
     const e20Data = calcEMA(allCandles, 20).filter(p => p.time >= displayFrom);
-    const ema5Series  = _lwChart.addLineSeries({ color: themeColor('--ema5'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
-    const ema20Series = _lwChart.addLineSeries({ color: themeColor('--ema20'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
+    const ema5Series  = _lwChart.addLineSeries({ color: themeColor('--ema5'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn, autoscaleInfoProvider:chartIndicatorAutoscale });
+    const ema20Series = _lwChart.addLineSeries({ color: themeColor('--ema20'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn, autoscaleInfoProvider:chartIndicatorAutoscale });
     ema5Series.setData(e5Data);
     ema20Series.setData(e20Data);
 
@@ -5380,7 +5437,7 @@ async function loadCandleChart(ticker, days) {
     const ema50LegEl = document.getElementById('legend-ema50');
     if (_biasEmaLen === 50) {
       e50Data = calcEMA(allCandles, 50).filter(p => p.time >= displayFrom);
-      ema50Series = _lwChart.addLineSeries({ color: themeColor('--ema50'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn });
+      ema50Series = _lwChart.addLineSeries({ color: themeColor('--ema50'), lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn, autoscaleInfoProvider:chartIndicatorAutoscale });
       ema50Series.setData(e50Data);
       if (ema50LegEl) ema50LegEl.style.display = '';
     } else {
@@ -5391,7 +5448,7 @@ async function loadCandleChart(ticker, days) {
     const vwapData = calcVWAP(candles);
     const vwapSeries = _lwChart.addLineSeries({
       color: themeColor('--poc-line'), lineWidth: 1.5, lineStyle: 2,  // 2 = Dashed
-      priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn
+      priceLineVisible: false, lastValueVisible: false, visible: _chartIndicatorsOn, autoscaleInfoProvider:chartIndicatorAutoscale
     });
     vwapSeries.setData(vwapData);
 
@@ -5670,7 +5727,9 @@ async function loadCandleChart(ticker, days) {
     };
     _chartLayers.positionZoneBand = positionZoneBand;
     _chartLayers.positionLabels = positionLabels;
+    _chartLayers.positionResetBadges = positionResetBadges;
     _lwChart.timeScale().fitContent();
+    initChartZoom(_lwChart,candles.length,5);
     positionZoneBand();
     positionTechnical();
     positionLabels();
@@ -5706,7 +5765,7 @@ async function loadCandleChart(ticker, days) {
         const width=container.clientWidth,changedWidth=width!==lastWidth;
         lastWidth=width;
         _lwChart.applyOptions({ width, height: container.clientHeight });
-        if(changedWidth)_lwChart.timeScale().fitContent();
+        if(changedWidth&&!_chartZoomFocus&&_chartZoom){_lwChart.timeScale().fitContent();_chartZoom.initial={..._lwChart.timeScale().getVisibleLogicalRange()};syncChartZoomControls();}
         requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionResetBadges();positionZoneBand();positionTechnical();positionLabels();} });
       }
     });
@@ -5717,6 +5776,7 @@ async function loadCandleChart(ticker, days) {
 
   } catch(e) {
     if (requestId !== _jayChartRequest) return;
+    _chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
     document.getElementById('jay-poc-panel').textContent = '資料不足｜Fugle 資料載入失敗';
     const msg = e.message === '401'
       ? 'Fugle API Key 已失效，請至 ⚙️ 設定重新輸入 / API key expired — re-enter in ⚙️ Settings'
