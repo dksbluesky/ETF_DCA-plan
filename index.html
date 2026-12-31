@@ -41,7 +41,7 @@
   --chart-axis:#27303e;--chart-donut-border:#12161f;
   --zone-band:rgba(56,189,248,.22);--zone-edge:rgba(56,189,248,.95);
   --zone-line:#38bdf8;--zero-line:#a691ec;--poc-line:#f6ad55;--poc-reference:#94a3b8;
-  --session-vwap:#f1f5f9;--prior-high:#f472b6;--prior-low:#c4b5fd;--or-high:#fde047;--or-low:#2dd4bf;
+  --session-vwap:#f1f5f9;--prior-high:#f472b6;--prior-low:#c4b5fd;--prior-band:rgba(167,139,250,.17);--prior-band-edge:rgba(167,139,250,.55);--prior-band-text:#d8b4fe;--or-high:#fde047;--or-low:#2dd4bf;
   --ema5:#d69e2e;--ema20:#805ad5;--ema50:#48bb78;--trend-line:#FFD400;
   --mono:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;
 }
@@ -58,7 +58,7 @@
   --chart-axis:#c5d1e1;--chart-donut-border:#fff;
   --zone-band:rgba(23,105,194,.14);--zone-edge:rgba(23,105,194,.8);
   --zone-line:#087ea4;--zero-line:#7254bc;--poc-line:#a65e00;--poc-reference:#52647d;
-  --session-vwap:#334155;--prior-high:#be185d;--prior-low:#6d28d9;--or-high:#9a6700;--or-low:#087e75;
+  --session-vwap:#334155;--prior-high:#be185d;--prior-low:#6d28d9;--prior-band:rgba(132,76,214,.19);--prior-band-edge:rgba(112,59,188,.60);--prior-band-text:#6136aa;--or-high:#9a6700;--or-low:#087e75;
   --ema5:#946200;--ema20:#7254bc;--ema50:#0a8a4a;--trend-line:#FFD400;
 }
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue',Arial,sans-serif;font-size:14px;min-height:100vh}
@@ -298,6 +298,8 @@ tr:hover td{background:var(--bg)}
 #chart-mtf-status{color:var(--text)}
 .chart-levels{display:flex;flex-wrap:wrap;gap:6px 12px;padding:7px 12px;font:11px var(--mono);color:var(--muted);border-bottom:1px solid var(--border)}
 .chart-levels b{color:var(--text)}
+.chart-prior-band{position:absolute;pointer-events:none;left:0;z-index:2;background:var(--prior-band);border-top:1px solid var(--prior-band-edge);border-bottom:1px solid var(--prior-band-edge);box-sizing:border-box}
+.chart-reference-band{background:var(--prior-band);border-color:var(--prior-band-edge);color:var(--prior-band-text)}
 .chart-zone-band{position:absolute;pointer-events:none;background:var(--zone-band);border-top:2px solid var(--zone-edge);border-bottom:2px solid var(--zone-edge);z-index:3}
 .chart-price-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .chart-price-tag{position:absolute;padding:1px 6px;border-radius:4px;font:600 10px/14px var(--mono);white-space:nowrap;transform:translateY(-50%);border:1px solid;box-shadow:0 1px 3px rgba(0,0,0,.45)}
@@ -4817,7 +4819,7 @@ function updateChartBiasExplanation() {
 // Minute renderer and controls: intentionally separate from daily calculation.
 let _chartInterval='D', _chartSessions=5, _mtfVisible=false, _chartZoneVisible=true;
 let _mtfAbort=null, _mtfReferenceAbort=null, _chartResizeObserver=null, _mtfReferenceLines=[];
-let _mtfSession=null, _mtfHourBars=null;
+let _mtfSession=null, _mtfHourBars=null, _mtfPriorBand=null, _mtfPriorRange=null;
 let _chartDailySnapshots=new Map();
 const _mtfLoader=MtfChart.createLoader();
 const mtfEl=id=>document.getElementById(id);
@@ -4852,7 +4854,7 @@ function refreshZoomScale(){
   _chartZoom.chart.priceScale('right').applyOptions({autoScale:true});
 }
 function redrawZoomOverlays(){
-  requestAnimationFrame(()=>{_chartLayers?.positionResetBadges?.();_chartLayers?.positionZoneBand?.();_chartLayers?.positionTechnical?.();_chartLayers?.positionLabels?.();});
+  requestAnimationFrame(()=>{positionMtfPriorBand();_chartLayers?.positionResetBadges?.();_chartLayers?.positionZoneBand?.();_chartLayers?.positionTechnical?.();_chartLayers?.positionLabels?.();});
 }
 function zoomChart(direction){
   if(!_chartZoom||_chartZoom.chart!==_lwChart)return;
@@ -4889,17 +4891,20 @@ function minuteMeta(el,parts){
   for(const [label,color,lineStyle] of parts){
     const span=document.createElement('span');span.className='chart-meta-part';span.textContent=label;
     if(color)span.style.color=color;
-    if(lineStyle!==undefined){span.classList.add('chart-reference-chip');const swatch=document.createElement('span');swatch.className='chart-line-swatch '+(lineStyle===0?'':lineStyle===1?'dotted':'dashed');span.prepend(swatch);}
+    if(lineStyle==='band'){span.classList.add('chart-reference-chip','chart-reference-band');}
+    else if(lineStyle!==undefined){span.classList.add('chart-reference-chip');const swatch=document.createElement('span');swatch.className='chart-line-swatch '+(lineStyle===0?'':lineStyle===1?'dotted':'dashed');span.prepend(swatch);}
     el.append(span);
   }
 }
-window.addEventListener('resize',()=>requestAnimationFrame(fitMinuteHeight));
+window.addEventListener('resize',()=>requestAnimationFrame(()=>{fitMinuteHeight();positionMtfPriorBand();}));
+mtfEl('chart-container').addEventListener('pointermove',e=>{if(e.buttons)requestAnimationFrame(positionMtfPriorBand);});
+mtfEl('chart-container').addEventListener('pointerup',()=>requestAnimationFrame(positionMtfPriorBand));
 
 function resetChartRender(){
   _mtfAbort?.abort(); _mtfAbort=null;
   _mtfReferenceAbort?.abort(); _mtfReferenceAbort=null;
   _chartResizeObserver?.disconnect(); _chartResizeObserver=null;
-  _mtfReferenceLines=[]; _mtfSession=null; _mtfHourBars=null;
+  _mtfReferenceLines=[]; clearMtfPriorBand(); _mtfSession=null; _mtfHourBars=null;
   _chartLayers=null;_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
   if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
 }
@@ -4956,13 +4961,37 @@ function toggleChartMtf(){
   _mtfVisible=!_mtfVisible;mtfEl('chart-mtf-toggle').setAttribute('aria-pressed',String(_mtfVisible));
   syncMtfReferences();
 }
+// The visual band follows the current price scale only. It never participates in indicator or price calculations.
+function priorBandGeometry(yHigh,yLow,height,width){
+  if(yHigh==null||yLow==null||![yHigh,yLow,height,width].every(Number.isFinite)||height<=0||width<=0)return null;
+  const lo=Math.min(yHigh,yLow),hi=Math.max(yHigh,yLow);
+  if(hi<0||lo>height)return null;
+  const top=Math.min(height-1,Math.max(0,lo)),bottom=Math.min(height,Math.max(0,hi));
+  return {top,width,height:Math.max(1,bottom-top)};
+}
+function clearMtfPriorBand(){_mtfPriorBand?.remove();_mtfPriorBand=null;_mtfPriorRange=null;}
+function positionMtfPriorBand(){
+  if(!_mtfPriorBand||!_mtfPriorRange||!_lwSeries||!_lwChart)return;
+  const {high,low}=_mtfPriorRange,g=priorBandGeometry(_lwSeries.priceToCoordinate(high),_lwSeries.priceToCoordinate(low),_lwChart.paneSize().height,_lwChart.timeScale().width());
+  _mtfPriorBand.hidden=!_mtfVisible||!g;
+  if(g){Object.assign(_mtfPriorBand.style,{top:g.top+'px',width:g.width+'px',height:g.height+'px'});}
+}
+function setMtfPriorBand(prior){
+  clearMtfPriorBand();
+  if(!prior||!Number.isFinite(prior.low)||!Number.isFinite(prior.high)||prior.high<prior.low)return;
+  _mtfPriorRange={low:prior.low,high:prior.high,date:prior.date};
+  _mtfPriorBand=document.createElement('div');_mtfPriorBand.className='chart-prior-band';
+  _mtfPriorBand.dataset.low=String(prior.low);_mtfPriorBand.dataset.high=String(prior.high);
+  _mtfPriorBand.setAttribute('aria-hidden','true');mtfEl('chart-container').append(_mtfPriorBand);
+  positionMtfPriorBand();requestAnimationFrame(positionMtfPriorBand);
+}
 async function syncMtfReferences(){
   _mtfReferenceAbort?.abort();
   const status=mtfEl('chart-mtf-status');
   status.hidden=!_mtfVisible;
   requestAnimationFrame(fitMinuteHeight);
   if(_lwSeries)_mtfReferenceLines.forEach(line=>_lwSeries.removePriceLine(line));
-  _mtfReferenceLines=[];
+  _mtfReferenceLines=[];clearMtfPriorBand();
   if(!_mtfVisible)return;
   if(!_mtfSession||!_lwSeries){status.textContent='等待 K 線資料';return;}
   const controller=new AbortController();_mtfReferenceAbort=controller;
@@ -4973,9 +5002,10 @@ async function syncMtfReferences(){
     if(controller.signal.aborted||request!==_jayChartRequest||series!==_lwSeries||!_mtfVisible)return;
     const parts=[[session+' 參考']];
     const defs=[];
-    if(a.prior){
-      defs.push([a.prior.high,'前高','--prior-high',2],[a.prior.low,'前低','--prior-low',1]);
+    if(a.prior&&Number.isFinite(a.prior.high)&&Number.isFinite(a.prior.low)&&a.prior.high>=a.prior.low){
       parts.push(['前日 '+a.prior.date]);
+      parts.push(['前日高低區間 '+a.prior.low.toFixed(2)+'–'+a.prior.high.toFixed(2),'var(--prior-band-text)','band']);
+      setMtfPriorBand(a.prior);
     }else parts.push(['前日資料不足']);
     if(a.or60){
       defs.push([a.or60.high,'OR60 H','--or-high',0],[a.or60.low,'OR60 L','--or-low',2]);
@@ -5166,8 +5196,8 @@ async function loadMinuteChart(ticker,tf,count){
     initChartZoom(chart,bars.length,12);
     positionZoneBand();
     chart.timeScale().subscribeVisibleTimeRangeChange(positionZoneBand);
-    chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{positionZoneBand();_chartLayers?.positionTechnical?.();});
-    _chartResizeObserver=new ResizeObserver(()=>{if(active()&&_lwChart===chart){chart.applyOptions({width:container.clientWidth,height:container.clientHeight});requestAnimationFrame(()=>{positionZoneBand();_chartLayers?.positionTechnical?.();});}});
+    chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{positionMtfPriorBand();positionZoneBand();_chartLayers?.positionTechnical?.();});
+    _chartResizeObserver=new ResizeObserver(()=>{if(active()&&_lwChart===chart){chart.applyOptions({width:container.clientWidth,height:container.clientHeight});requestAnimationFrame(()=>{positionMtfPriorBand();positionZoneBand();_chartLayers?.positionTechnical?.();});}});
     _chartResizeObserver.observe(container);
     _mtfSession=last.session;_mtfHourBars=tf==='60'?data.all:null;
     dailyPromise.then(({snapshot,error})=>{
@@ -5185,7 +5215,7 @@ async function loadMinuteChart(ticker,tf,count){
   }catch(e){
     if(!active())return;
     if(_lwChart){_lwChart.remove();_lwChart=null;_lwSeries=null;}
-    _chartLayers=null;_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
+    _chartLayers=null;clearMtfPriorBand();_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
     container.textContent='分鐘 K 載入失敗：'+e.message;
     status.textContent='未取得分鐘資料；未改用日 K。';
     _mtfSession=null; if(_mtfVisible)syncMtfReferences();
@@ -5734,7 +5764,7 @@ async function loadCandleChart(ticker, days) {
     positionTechnical();
     positionLabels();
     _lwChart.timeScale().subscribeVisibleTimeRangeChange(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
-    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
+    _lwChart.timeScale().subscribeVisibleLogicalRangeChange?.(() => { positionMtfPriorBand(); positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); });
     setTimeout(() => { if (_lwChart && requestId===_jayChartRequest) { positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels(); } }, 60);
     requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionResetBadges(); positionZoneBand(); positionTechnical(); positionLabels();} });
 
@@ -5766,7 +5796,7 @@ async function loadCandleChart(ticker, days) {
         lastWidth=width;
         _lwChart.applyOptions({ width, height: container.clientHeight });
         if(changedWidth&&!_chartZoomFocus&&_chartZoom){_lwChart.timeScale().fitContent();_chartZoom.initial={..._lwChart.timeScale().getVisibleLogicalRange()};syncChartZoomControls();}
-        requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionResetBadges();positionZoneBand();positionTechnical();positionLabels();} });
+        requestAnimationFrame(() => { if(requestId===_jayChartRequest){positionMtfPriorBand();positionResetBadges();positionZoneBand();positionTechnical();positionLabels();} });
       }
     });
     _chartResizeObserver=ro;
@@ -5776,7 +5806,7 @@ async function loadCandleChart(ticker, days) {
 
   } catch(e) {
     if (requestId !== _jayChartRequest) return;
-    _chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
+    clearMtfPriorBand();_chartZoom=null;_chartZoomFocus=false;syncChartZoomControls();
     document.getElementById('jay-poc-panel').textContent = '資料不足｜Fugle 資料載入失敗';
     const msg = e.message === '401'
       ? 'Fugle API Key 已失效，請至 ⚙️ 設定重新輸入 / API key expired — re-enter in ⚙️ Settings'
